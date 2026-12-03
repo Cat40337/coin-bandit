@@ -5,10 +5,10 @@ import { advanceFlights } from "./flight-world";
 import type { Match, Team, Piece, Tower, Flight, Landing, Payout } from "../core/model";
 import bedPhysics from "./bed";
 import towerPhysics from "./towers";
+import { towerRules } from "../core/tower-rules";
 const ArenaBoard = (() => {
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
-  const LIP = 422,
-    LAYERS = 16;
+  const LIP = 422;
   const engine = bedPhysics.engine;
   const bed = bedPhysics.createPieces;
   const blankCoin = (x: number, y: number) =>
@@ -75,6 +75,7 @@ const ArenaBoard = (() => {
 
   function prepare(match: Match, pinEpoch = Math.random() * 180) {
     match.teams.forEach((team, index) => {
+      if (match.wheel) team.cabinetMode = "solo";
       Object.assign(team, {
         boardVersion: 2,
         pinEpoch: pinEpoch + index * 1.7,
@@ -87,7 +88,7 @@ const ArenaBoard = (() => {
         events: [],
         flights: [],
         impacts: [],
-        towers: [makeTower([156, 231, 146][index], 389, LAYERS, "field")],
+        towers: match.wheel ? [] : [makeTower([156, 231, 146][index], 389, towerRules.teams.layers, "field")],
       });
       team.time = index * 0.72;
       for (const coin of team.pieces) {
@@ -118,6 +119,12 @@ const ArenaBoard = (() => {
   }
 
   function resume(team: Team) {
+    if (team.fixedOutlet && !team.cabinetMode) {
+      // Keep towers already in motion. Reconcile outstanding orders from the old 200-point machine.
+      const started = Math.floor(team.score / towerRules.teams.scoreInterval) - (team.pendingTowers ?? 0);
+      team.pendingTowers = Math.max(0, Math.floor(team.score / towerRules.solo.scoreInterval) - started);
+      team.cabinetMode = "solo";
+    }
     bedPhysics.resume(team);
     towerPhysics.resume(team);
     team.chute ??= [];
@@ -328,9 +335,10 @@ const ArenaBoard = (() => {
             ? "前塔临边"
             : "距口 " + distance.toFixed(1) + " 币宽";
     }
-    let back = team.pendingTowers ? "造塔排队中" : "下塔差 " + (200 - (team.score % 200)) + " 分";
+    const interval = towerRules[team.cabinetMode ?? "teams"].scoreInterval;
+    let back = team.pendingTowers ? "造塔排队中" : "下塔差 " + (interval - team.score % interval) + " 分";
     if (rear?.phase === "build")
-      back = rear.deckLift && (rear.lid ?? 0) < 1 ? "升降口开启" : "叠塔 " + rear.layers + "/16 层";
+      back = rear.deckLift && (rear.lid ?? 0) < 1 ? "升降口开启" : "叠塔 " + rear.layers + "/" + towerPhysics.targetLayers(rear) + " 层";
     if (rear?.phase === "rise") back = "币塔旋升";
     if (rear?.phase === "ready") back = "后塔已成";
     if (rear?.phase === "release") back = "后塔出仓";

@@ -1,22 +1,30 @@
 import type { CardKind, Match, Team, Player, Piece, MachinePhysics, Landing, Payout } from "../core/model";
+import { validWheel } from "./wheel";
+import { towerRules } from "./tower-rules";
 
 export const dropIntervalSeconds = 0.7;
+export const soloDropIntervalSeconds = 0.5;
 export function canDrop(match: Match, player: Player) {
   return match.phase === "playing" && player.wallet > 0 && match.elapsed >= player.readyAt;
 }
 
-export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => Piece[], rng = Math.random) {
-  const duration = 180;
-  const towerInterval = 200;
+export default function makeTeamMatch(
+  physics: MachinePhysics, makeBoard: () => Piece[], rng = Math.random, mode: "teams" | "solo" = "teams",
+) {
+  const solo = mode === "solo";
+  const dropInterval = solo ? soloDropIntervalSeconds : dropIntervalSeconds;
+  const duration = solo ? Infinity : 180;
+  const towerInterval = towerRules[mode].scoreInterval;
   const spillWindow = 1;
-  const teamNames = ["青柚队", "赤焰队", "紫晶队"];
+  const teamNames = solo ? ["单人机台"] : ["青柚队", "赤焰队", "紫晶队"];
   const names = ["栗子", "阿松", "花尾", "石榴", "小麦", "灰耳", "青豆", "榛果", "圆尾"];
   const cards = {
     heavy: { name: "重压金币", detail: "下一投落地时推开周围币堆" },
     split: { name: "分流投币", detail: "下一投向左右各落一枚金币" },
     gate: { name: "缓降闸门", detail: "全队出口降至低位，持续 5 秒" },
   };
-  const kinds = Object.keys(cards) as CardKind[];
+  const kinds: CardKind[] = solo ? ["heavy", "split"] : ["heavy", "split", "gate"];
+  const seats = solo ? [0] : [0, 1];
   function shuffled<T>(list: T[]): T[] {
     const result = [...list];
     for (let i = result.length - 1; i > 0; i--) {
@@ -25,7 +33,7 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
     }
     return result;
   }
-  function create(loadout: CardKind[] = ["heavy", "gate"]): Match {
+  function create(loadout: CardKind[] = ["heavy", solo ? "split" : "gate"]): Match {
     const aliases = shuffled(names);
     const template = makeBoard();
     const teams: Team[] = teamNames.map((name, t): Team => ({
@@ -38,10 +46,11 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
       found: [],
       gateRemaining: 0,
       gateBlend: 0,
+      ...(solo && { fixedOutlet: true, cabinetMode: "solo" as const }),
       pendingTowers: 0,
       nextRecipient: 0,
       lastAction: "",
-      players: [0, 1].map((seat): Player => ({
+      players: seats.map((seat): Player => ({
         name: t === 0 && seat === 0 ? "你" : aliases.pop(),
         wallet: 100,
         aim: seat === 0 ? 50 : 68,
@@ -55,10 +64,17 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
         hand: [],
       })),
     }));
-    return { version: 2, phase: "ready", elapsed: 0, teams, loadout: [...loadout], sound: true };
+    const match: Match = { version: 2, phase: "ready", elapsed: 0, teams, loadout: [...loadout], sound: true };
+    if (solo) match.wheel = { used: 0, lastPrize: null };
+    return match;
   }
   function start(match: Match) {
     if (match.phase !== "ready" || !validPair(match.loadout)) return false;
+    if (solo) {
+      match.teams[0].players[0].hand = match.loadout.map((kind) => ({ kind, from: 0, used: false }));
+      match.phase = "playing";
+      return true;
+    }
     const out = match.teams.map((team, t) =>
       team.players.map((p, seat) => {
         const brought = !t && !seat ? match.loadout : shuffled(kinds).slice(0, 2);
@@ -68,7 +84,7 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
       }),
     );
     out.forEach((pair, t) => {
-      const next = match.teams[(t + 1) % 3];
+      const next = match.teams[(t + 1) % match.teams.length];
       shuffled(pair).forEach((kind, seat) => next.players[seat].hand.push({ kind, from: t, used: false }));
     });
     match.phase = "playing";
@@ -93,7 +109,7 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
     if (!canDrop(match, player)) return false;
     player.wallet--;
     player.drops++;
-    player.readyAt = match.elapsed + dropIntervalSeconds;
+    player.readyAt = match.elapsed + dropInterval;
     const effect = player.armed;
     player.armed = null;
     const aim = physics.sharedSpout ? team.players[0].aim : player.aim;
@@ -150,7 +166,7 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
     if (gem && !team.found.includes(p.kind)) team.found.push(p.kind);
     for (let i = 0; i < value; i++) {
       team.players[team.nextRecipient].wallet++;
-      team.nextRecipient = 1 - team.nextRecipient;
+      team.nextRecipient = (team.nextRecipient + 1) % team.players.length;
     }
   }
   const noop = () => {};
@@ -221,13 +237,15 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
           new Set(match.loadout).size === match.loadout.length
         : validPair(match.loadout)) ||
       !Array.isArray(match.teams) ||
-      match.teams.length !== 3
+      match.teams.length !== teamNames.length
     )
       return false;
-    return match.teams.every(
+    const validTeams = match.teams.every(
       (team, t) =>
         team &&
         team.name === teamNames[t] &&
+        !!team.fixedOutlet === solo &&
+        (team.cabinetMode === undefined || (solo && team.cabinetMode === "solo")) &&
         number(team.time) &&
         Number.isSafeInteger(team.score) &&
         team.score >= 0 &&
@@ -242,11 +260,11 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
         (team.pendingTowers === undefined ||
           (Number.isSafeInteger(team.pendingTowers) &&
             team.pendingTowers >= 0 &&
-            team.pendingTowers <= Math.floor(team.score / towerInterval))) &&
+            team.pendingTowers <= Math.floor(team.score / towerRules[team.cabinetMode ?? "teams"].scoreInterval))) &&
         team.found.every((k) => ["jade", "ruby", "crystal"].includes(k)) &&
         number(team.gateRemaining) &&
         number(team.gateBlend) &&
-        [0, 1].includes(team.nextRecipient) &&
+        seats.includes(team.nextRecipient) &&
         Array.isArray(team.pieces) &&
         team.pieces.every(
           (p) =>
@@ -288,7 +306,7 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
                 ))),
         ) &&
         Array.isArray(team.players) &&
-        team.players.length === 2 &&
+        team.players.length === seats.length &&
         team.players.every(
           (p) =>
             p &&
@@ -300,10 +318,12 @@ export default function makeTeamMatch(physics: MachinePhysics, makeBoard: () => 
             Array.isArray(p.hand) &&
             p.hand.length === (match.phase === "ready" ? 0 : 2) &&
             p.hand.every(
-              (c) => c && kinds.includes(c.kind) && [0, 1, 2].includes(c.from) && typeof c.used === "boolean",
+              (c) => c && kinds.includes(c.kind) && Number.isInteger(c.from) &&
+                c.from >= 0 && c.from < teamNames.length && typeof c.used === "boolean",
             ),
         ),
     );
+    return validTeams && (solo ? validWheel(match.wheel, match.teams[0].score) : match.wheel === undefined);
   }
-  return { cards, duration, create, start, useCard, drop, step, valid, spillLabel };
+  return { cards, kinds, duration, create, start, useCard, drop, step, valid, spillLabel };
 }

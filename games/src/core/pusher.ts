@@ -86,7 +86,7 @@ function createPusherPhysics(cabinet: CabinetOptions = {}) {
   // The gate reaches its lowest point as the pusher finishes its forward stroke.
   const lipRise = (time: number) => 3 + (cabinet.lipTravel ?? 24) * (1 - drivePhase(time));
   const gateRise = (state: Team) =>
-    lipRise(state.time) * (1 - (state.gateBlend || 0)) + 3 * (state.gateBlend || 0);
+    state.fixedOutlet ? 3 : lipRise(state.time) * (1 - (state.gateBlend || 0)) + 3 * (state.gateBlend || 0);
   const rampFraction = (y: number) => clamp((y - RAMP_START) / (FRONT - RAMP_START), 0, 1);
   function rampHeight(y: number, rise: number) {
     const u = rampFraction(y);

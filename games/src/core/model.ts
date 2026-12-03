@@ -52,6 +52,7 @@ export type TowerPhase = "build" | "ready" | "release" | "rise" | "field" | "tip
 export interface Tower extends Point {
   phase: TowerPhase;
   layers: number;
+  targetLayers?: number;
   progress: number;
   tipping: number;
   vx?: number;
@@ -140,6 +141,8 @@ export interface Team {
   players: Player[];
   gateRemaining: number;
   gateBlend: number;
+  fixedOutlet?: boolean;
+  cabinetMode?: "solo";
   pendingTowers: number;
   nextRecipient: number;
   lastAction: string;
@@ -168,6 +171,7 @@ export interface Match {
   teams: Team[];
   loadout: CardKind[];
   sound: boolean;
+  wheel?: { used: number; lastPrize: number | null; pendingPrize?: number };
 }
 export type Landing = (piece: Piece, stacked: boolean) => void;
 export type Payout = (piece: Piece) => void;

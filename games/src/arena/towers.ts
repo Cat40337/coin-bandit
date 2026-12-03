@@ -1,10 +1,10 @@
 import type { Tower, TowerPhase, Team, Piece } from "../core/model";
 
+import { towerRules } from "../core/tower-rules";
 import { arenaDeck } from "./deck";
 import { angularAcceleration, releaseAngle } from "../core/tower-contact";
 
 const ArenaTowers = (() => {
-  const layersPerTower = 16;
   const perRing = 6;
   const ringRadius = 29.5,
     radius = ringRadius + 14;
@@ -15,7 +15,8 @@ const ArenaTowers = (() => {
   const rearY = 145,
     fieldY = 266;
   const lift = Object.freeze({ x: 342, y: arenaDeck.shelfEdge(1.35) + (radius + 42) * depthScale });
-  const capacity = layersPerTower * perRing;
+  const targetLayers = (t: Partial<Tower>) => t.targetLayers ?? towerRules.teams.layers;
+  const capacity = (t: Partial<Tower>) => targetLayers(t) * perRing;
   const feedBeat = 0.16,
     ringPause = 0.11,
     flightTime = 0.34;
@@ -24,7 +25,7 @@ const ArenaTowers = (() => {
     legacyRiseSeconds = 2.65,
     seatPause = 0.22;
   const launchTime = (serial: number) => serial * feedBeat + Math.floor(serial / perRing) * ringPause;
-  const lastLanding = launchTime(capacity - 1) + flightTime;
+  const lastLanding = (t: Partial<Tower>) => launchTime(capacity(t) - 1) + flightTime;
   const clamp = (v: number, low: number, high: number) => Math.min(high, Math.max(low, v));
   const ease = (t: number) => t * t * (3 - 2 * t);
 
@@ -39,14 +40,15 @@ const ArenaTowers = (() => {
     return { x, y, layers, phase, progress: 0, tipping: 0, vx: 0, vy: 0 };
   }
 
-  function newLift(layers = 0): Tower {
+  function newLift(layers = 0, goal: number = towerRules.teams.layers): Tower {
     const placed = layers * perRing;
     return {
       ...make(lift.x, lift.y, layers, "build"),
       deckLift: true,
       placed,
-      liftDepth: layersPerTower * layerHeight,
-      riseSeconds: 6.5,
+      targetLayers: goal,
+      liftDepth: goal * layerHeight,
+      riseSeconds: 6.5 * goal / towerRules.teams.layers,
       lid: placed ? 1 : 0,
       progress: placed ? launchTime(placed - 1) + flightTime : 0,
     };
@@ -60,7 +62,7 @@ const ArenaTowers = (() => {
       )
     )
       return false;
-    team.towers.push(newLift());
+    team.towers.push(newLift(0, towerRules[team.cabinetMode ?? "teams"].layers));
     return true;
   }
 
@@ -72,9 +74,9 @@ const ArenaTowers = (() => {
     if (t.riseSeconds)
       return (
         -layerHeight -
-        (t.liftDepth - layerHeight) * clamp((time - flightTime) / launchTime(capacity - perRing), 0, 1)
+        (t.liftDepth - layerHeight) * clamp((time - flightTime) / launchTime(capacity(t) - perRing), 0, 1)
       );
-    return -legacyTravel * clamp((time - flightTime) / (lastLanding - flightTime), 0, 1);
+    return -legacyTravel * clamp((time - flightTime) / (lastLanding(t) - flightTime), 0, 1);
   }
 
   function pistonZ(t: Tower) {
@@ -87,8 +89,8 @@ const ArenaTowers = (() => {
     if (t.phase === "rise" || (t.phase === "build" && t.placed !== undefined))
       return Math.max(0, Math.ceil(t.placed / perRing) + pistonZ(t) / layerHeight);
     if (t.phase !== "build") return t.layers;
-    if (t.deckLift) return Math.min(layersPerTower, t.layers + t.progress / layerSeconds);
-    return Math.min(layersPerTower, t.layers + ease(clamp(t.progress / layerSeconds, 0, 1)));
+    if (t.deckLift) return Math.min(targetLayers(t), t.layers + t.progress / layerSeconds);
+    return Math.min(targetLayers(t), t.layers + ease(clamp(t.progress / layerSeconds, 0, 1)));
   }
 
   // Courses run from the top down. A partial course contains only the seats
@@ -132,12 +134,12 @@ const ArenaTowers = (() => {
     const count = building
       ? Math.ceil(t.placed / perRing)
       : t.phase === "rise"
-        ? layersPerTower
+        ? targetLayers(t)
         : Math.ceil(height);
     const courses = [];
     for (let i = 0; i < count; i++) {
       const level = count - 1 - i;
-      const index = building ? layersPerTower - 1 - level : i;
+      const index = building ? targetLayers(t) - 1 - level : i;
       const top =
         building || t.phase === "rise" ? (level + 1) * layerHeight + pistonZ(t) : (height - i) * layerHeight;
       const row = seats[index % 2];
@@ -160,19 +162,19 @@ const ArenaTowers = (() => {
   // The delivery shoe follows the rising work surface. A coin leaves the
   // mouth at full size and reaches its own seat precisely at the landing tick.
   function feeder(t: Pick<Tower, "x" | "y"> & Partial<Tower>, time?: number) {
-    time ??= t.phase === "rise" ? lastLanding * (1 - ease(riseFraction(t))) : t.progress || 0;
-    const level = clamp(time / (perRing * feedBeat + ringPause), 0, layersPerTower - 1);
+    time ??= t.phase === "rise" ? lastLanding(t) * (1 - ease(riseFraction(t))) : t.progress || 0;
+    const level = clamp(time / (perRing * feedBeat + ringPause), 0, targetLayers(t) - 1);
     return { x: t.x + 51, y: t.y - 17, z: level * layerHeight + loadingDepth(time, t) + 28 };
   }
   function incoming(t: Tower) {
     const flights: { x: number; y: number; z: number; tilt: number; index: number; slot: number }[] = [];
     if (t.phase !== "build" || t.placed === undefined || t.lid < 1) return flights;
-    for (let serial = t.placed; serial < capacity; serial++) {
+    for (let serial = t.placed; serial < capacity(t); serial++) {
       const u = (t.progress - launchTime(serial)) / flightTime;
       if (u < 0) break;
       const level = Math.floor(serial / perRing),
         slot = serial % perRing;
-      const index = layersPerTower - 1 - level,
+      const index = targetLayers(t) - 1 - level,
         seat = ring[index % 2][slot];
       const mouth = feeder(t, launchTime(serial));
       const endZ = level * layerHeight + pistonZ(t);
@@ -222,9 +224,9 @@ const ArenaTowers = (() => {
           else {
             // An old save already partway out of its magazine keeps its
             // exposed height. Start the rotary drive from that position.
-            t.liftDepth = (layersPerTower - visible) * layerHeight;
-            t.placed = capacity;
-            t.layers = layersPerTower;
+            t.liftDepth = (targetLayers(t) - visible) * layerHeight;
+            t.placed = capacity(t);
+            t.layers = targetLayers(t);
             t.phase = "rise";
             t.progress = 0;
           }
@@ -310,10 +312,10 @@ const ArenaTowers = (() => {
     }
     if (t.phase !== "build" || t.progress <= flightTime) return 0;
     if (t.riseSeconds)
-      return t.progress < launchTime(capacity - perRing) + flightTime
-        ? -(t.liftDepth - layerHeight) / launchTime(capacity - perRing)
+      return t.progress < launchTime(capacity(t) - perRing) + flightTime
+        ? -(t.liftDepth - layerHeight) / launchTime(capacity(t) - perRing)
         : 0;
-    return -legacyTravel / (lastLanding - flightTime);
+    return -legacyTravel / (lastLanding(t) - flightTime);
   }
 
   function detach(
@@ -394,11 +396,11 @@ const ArenaTowers = (() => {
       dt -= opening;
     }
     t.progress += dt;
-    while (t.placed < capacity && t.progress >= launchTime(t.placed) + flightTime) t.placed++;
+    while (t.placed < capacity(t) && t.progress >= launchTime(t.placed) + flightTime) t.placed++;
     t.layers = Math.floor(t.placed / perRing);
-    if (t.placed === capacity) {
+    if (t.placed === capacity(t)) {
       t.phase = "rise";
-      t.progress -= lastLanding;
+      t.progress -= lastLanding(t);
     }
   }
 
@@ -408,7 +410,7 @@ const ArenaTowers = (() => {
         case "build":
           if (t.placed !== undefined) {
             advanceLift(t, dt);
-            if (t.placed === capacity) team.events.push("后场成塔");
+            if (t.placed === capacity(t)) team.events.push("后场成塔");
             break;
           }
           if (t.deckLift && (t.lid ?? 0) < 1) {
@@ -416,11 +418,11 @@ const ArenaTowers = (() => {
             break;
           }
           t.progress += dt;
-          while (t.progress >= layerSeconds && t.layers < layersPerTower) {
+          while (t.progress >= layerSeconds && t.layers < targetLayers(t)) {
             t.progress -= layerSeconds;
             t.layers++;
           }
-          if (t.layers === layersPerTower) {
+          if (t.layers === targetLayers(t)) {
             // The lower-deck piston stops flush with the tray. Once released,
             // only a contacting body or the moving shelf can translate the tower.
             t.phase = t.deckLift ? "field" : "ready";
@@ -515,6 +517,7 @@ const ArenaTowers = (() => {
     depthScale,
     layerHeight,
     perRing,
+    targetLayers,
     ring,
   };
 })();

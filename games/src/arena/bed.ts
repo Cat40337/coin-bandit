@@ -73,8 +73,10 @@ const ArenaBed = (() => {
   }
 
   function prepare(team: Team) {
+    team.bedVersion = 3;
     // Give the opening tower its actual space in the packed array.
     const front = team.towers[0];
+    if (!front) return;
     team.pieces = team.pieces.filter((p) => {
       if (p.upper || p.kind !== "coin") return true;
       // The exit ramp lifts the front coins into the next staggered course.
@@ -84,7 +86,6 @@ const ArenaBed = (() => {
         ),
       );
     });
-    team.bedVersion = 3;
   }
   function resume(team: Team) {
     if (team.bedVersion >= 2) return;
@@ -265,6 +266,8 @@ const ArenaBed = (() => {
       if (t.phase === "tip" && beforeTipping.has(t))
         tipping.set(t, tippingContacts(beforeTipping.get(t), t, rise));
     const passengers = new Set<Piece>();
+    // Solo uses the mass of every coin in the stack. Team cabinets keep their lighter arcade tuning.
+    const massPerTowerCoin = team.cabinetMode === "solo" ? 1 : 0.56 * engine.TOWER_PUSH_LOAD_SCALE;
     let loaded = 0;
     function contactTowers(state: Team, edge: number, deckSpeed: number, rise: number, pass: number) {
       for (let i = 1; i < state.towers.length; i++)
@@ -357,7 +360,7 @@ const ArenaBed = (() => {
             ny = d ? dy / d : 1;
           const weight = 1 / p.stack,
             towerWeight = isField
-              ? 1 / (towers.perRing * Math.max(1, t.layers) * 0.56 * engine.TOWER_PUSH_LOAD_SCALE)
+              ? 1 / (towers.perRing * Math.max(1, t.layers) * massPerTowerCoin)
               : 0;
           const share = towerWeight / (weight + towerWeight);
           const overlap = Math.min(5, reach - d - 0.06);

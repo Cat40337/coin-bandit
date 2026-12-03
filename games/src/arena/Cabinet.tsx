@@ -1,16 +1,17 @@
 import { towerAnnouncement, TowerMarquee } from "../platform/TowerMarquee";
-import { useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { arena, createSession } from "./session";
+import { type ComponentType, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createSession, type Session } from "./session";
 import ArenaBoard from "./board";
 import { Drawer } from "./Drawer";
-export function Cabinet() {
-  const [session] = useState(createSession);
+export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Session }> }) {
+  const [session] = useState(() => createSession(!!Wheel));
+  const { arena, solo } = session;
   useSyncExternalStore(session.subscribe, session.getRevision);
-  const { match, view, panel, ready, message, pressed } = session.state;
+  const { match, view, ready, message, pressed } = session.state;
   const team = match.teams[view],
     player = team.players[0],
     local = match.teams[0].players[0];
-  const seconds = Math.max(0, Math.ceil(arena.duration - match.elapsed)),
+  const seconds = solo ? null : Math.max(0, Math.ceil(arena.duration - match.elapsed)),
     tower = ArenaBoard.towerStatus(team);
   const announcement = towerAnnouncement(team, match.phase);
   const raining = !!(team.rainRemaining || team.chute.length);
@@ -23,7 +24,7 @@ export function Cabinet() {
   );
   return (
     <>
-      <main className="cabinet" aria-label="浣熊推币机，三队双人赛">
+      <main className="cabinet" aria-label={solo ? "浣熊推币机，单人转盘" : "浣熊推币机，三队双人赛"}>
         <header className="crown">
           <h1>
             <img src="assets/arena/marquee.webp" alt="浣熊推币机" />
@@ -35,13 +36,17 @@ export function Cabinet() {
             title="暂停与玩法"
             aria-label="暂停与玩法"
           >
-            <svg viewBox="0 0 24 24" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path d="M12 6v6l4 2" />
-            </svg>
-            <time id="clock">
-              {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
-            </time>
+            {seconds === null ? (match.phase === "ready" ? "玩法" : "暂停") : (
+              <>
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path d="M12 6v6l4 2" />
+                </svg>
+                <time id="clock">
+                  {String(Math.floor(seconds / 60)).padStart(2, "0")}:{String(seconds % 60).padStart(2, "0")}
+                </time>
+              </>
+            )}
           </button>
           <button
             className="sound"
@@ -58,7 +63,7 @@ export function Cabinet() {
             </svg>
           </button>
         </header>
-        <section className="monitors flange" aria-label="对手实时机台">
+        {Wheel ? <Wheel session={session} /> : <section className="monitors flange" aria-label="对手实时机台">
           {[2, 1].map((i) => {
             const rival = match.teams[i],
               status = ArenaBoard.towerStatus(rival).front;
@@ -89,12 +94,11 @@ export function Cabinet() {
               </button>
             );
           })}
-        </section>
+        </section>}
         <div className="team-rail">
           <div className="team-plate">
             <span id="team-name">
-              {view ? "观战 · " : "我方 · "}
-              {team.name}
+              {solo ? "本局积分" : (view ? "观战 · " : "我方 · ") + team.name}
             </span>
             <strong id="score">{team.score}</strong>
           </div>
@@ -105,7 +109,7 @@ export function Cabinet() {
         <section className={"jackpot flange" + (raining ? " paying" : "")} aria-label="分槽积分与金币雨">
           <div className="meter">
             <div className="meter-label">
-              <strong id="bonus-title">{raining ? "落币中" : "金币雨"}</strong>
+              <strong id="bonus-title">{raining && !solo ? "落币中" : "金币雨"}</strong>
               <span>
                 <b id="charge">{team.charge}</b> / 100
               </span>
@@ -118,7 +122,7 @@ export function Cabinet() {
           </div>
           <div className="hopper">
             <strong>
-              奖励 <b>30</b> 枚
+              {solo && raining ? <>币仓出币中</> : <>奖励 <b>30</b> 枚</>}
             </strong>
           </div>
         </section>
@@ -174,7 +178,7 @@ export function Cabinet() {
             投币
           </button>
         </div>
-        <nav className="drawers flange" aria-label="本队物品">
+        <nav className="drawers flange" aria-label={solo ? "我的物品" : "本队物品"}>
           <button id="hand" onClick={() => session.openPanel("hand")}>
             <span>
               出战卡牌{" "}
@@ -185,7 +189,7 @@ export function Cabinet() {
             <i className="card-pair" aria-hidden="true"></i>
           </button>
           <button id="album" onClick={() => session.openPanel("album")}>
-            <span id="album-title">{view ? "对手图鉴" : "我队图鉴"}</span>
+            <span id="album-title">{solo ? "我的图鉴" : view ? "对手图鉴" : "我队图鉴"}</span>
             <b id="gem-count">{team.found.length}/3</b>
             <span className="jewels" aria-hidden="true">
               <img src="assets/photo/ruby.webp" alt="" />

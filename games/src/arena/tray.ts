@@ -747,7 +747,8 @@ export default (() => {
     // Only the course count and camera projection affect an upright silhouette.
     // Each finished body is rendered once with correct per-coin depth ordering.
     const w = 104,
-      h = 145,
+      h = Math.ceil(count * ArenaTowers.layerHeight * zScale(camera) +
+        ArenaTowers.radius * ArenaTowers.depthScale * (camera.y(101) - camera.y(100))) + 25,
       cx = w / 2,
       base = h - 21;
     const density = clamp(ctx.canvas.width / WORLD_WIDTH, 1, 3);

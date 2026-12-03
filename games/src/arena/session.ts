@@ -8,41 +8,43 @@ import ArenaTray from "./tray";
 import ArenaBumpers from "./pins";
 import ArenaSound from "./sound";
 import { releaseScene } from "../platform/scene";
+import { finishWheelSpin, prizeAngle, startWheelSpin } from "../core/wheel";
 
-export const arena = makeTeamMatch(ArenaBoard.physics, ArenaBoard.bed);
 export type Panel = "" | "hand" | "album" | "rules" | "result";
 export interface Screens {
   tray: HTMLCanvasElement;
   targets: HTMLCanvasElement;
   minis: HTMLCanvasElement[];
 }
-const storageKey = "coin-bandit.rain.v1";
-function fresh(loadout?: CardKind[]) {
-  return ArenaBoard.prepare(arena.create(loadout));
-}
-function load(): Match {
-  try {
-    const saved = JSON.parse(localStorage.getItem(storageKey));
-    if (
-      arena.valid(saved) &&
-      saved.teams.every(
-        (t) =>
-          [t.towers, t.flights, t.impacts, t.events].every(Array.isArray) &&
-          [t.rainRemaining, t.rainDelay, t.rainCount, t.charge, t.seed].every(Number.isFinite),
-      )
-    ) {
-      if (saved.phase === "ready" && saved.teams.some((t) => t.bedVersion !== 3)) {
-        for (const team of saved.teams) team.pieces = ArenaBoard.bed();
-        return ArenaBoard.prepare(saved);
+export function createSession(solo = false) {
+  const arena = makeTeamMatch(ArenaBoard.physics, ArenaBoard.bed, Math.random, solo ? "solo" : "teams");
+  const storageKey = solo ? "coin-bandit.solo-wheel.v1" : "coin-bandit.rain.v1";
+  function fresh(loadout?: CardKind[]) {
+    return ArenaBoard.prepare(arena.create(loadout));
+  }
+  function load(): Match {
+    try {
+      const saved = JSON.parse(localStorage.getItem(storageKey));
+      if (
+        arena.valid(saved) &&
+        saved.teams.every(
+          (t) =>
+            [t.towers, t.flights, t.impacts, t.events].every(Array.isArray) &&
+            [t.rainRemaining, t.rainDelay, t.rainCount, t.charge, t.seed].every(Number.isFinite),
+        )
+      ) {
+        if (saved.phase === "ready" && saved.teams.some((t) => t.bedVersion !== 3 || (solo && !t.cabinetMode))) {
+          for (const team of saved.teams) team.pieces = ArenaBoard.bed();
+          return ArenaBoard.prepare(saved);
+        }
+        for (const team of saved.teams) ArenaBoard.resume(team);
+        // Timed solo saves can continue on the same board with their existing rewards.
+        if (solo && saved.phase === "finished") saved.phase = "playing";
+        return saved;
       }
-      for (const team of saved.teams) ArenaBoard.resume(team);
-      return saved;
-    }
-  } catch {}
-  return fresh();
-}
-
-export function createSession() {
+    } catch {}
+    return fresh();
+  }
   let revision = 0;
   const listeners = new Set<() => void>();
   const notify = () => {
@@ -58,6 +60,9 @@ export function createSession() {
     view = 0,
     panel: Panel = "",
     ready = false;
+  let wheelAngle = prizeAngle(match.wheel?.lastPrize);
+  let spinEnds = 0;
+  let nextSpinAt = 0;
   let lastUI = 0,
     lastMini = 0,
     lastSave = 0,
@@ -159,13 +164,16 @@ export function createSession() {
     const sound = match.sound;
     match = fresh(match.loadout.length === 2 ? match.loadout : undefined);
     match.sound = sound;
+    wheelAngle = 0;
+    spinEnds = 0;
+    nextSpinAt = 0;
     panel = "";
     loop.reset();
     choose(0);
     save();
   }
   function toggleCard(kind: CardKind) {
-    if (view || match.phase !== "ready") return;
+    if (view || match.phase !== "ready" || !arena.kinds.includes(kind)) return;
     if (match.loadout.includes(kind)) match.loadout = match.loadout.filter((k) => k !== kind);
     else if (match.loadout.length < 2) match.loadout.push(kind);
     save();
@@ -179,6 +187,27 @@ export function createSession() {
     dismiss();
     say(arena.cards[kind].name + (kind === "gate" ? " · 5 秒" : " · 下一投生效"));
     save();
+  }
+  function advanceWheel(now: number) {
+    if (spinEnds) {
+      if (now < spinEnds) return;
+      const prize = finishWheelSpin(match);
+      spinEnds = 0;
+      nextSpinAt = now + 700;
+      save();
+      say("转盘出币 · " + prize + " 枚", 2);
+      note(820, 0, 0.12, "triangle");
+      return;
+    }
+    if (now < nextSpinAt) return;
+    const prize = match.wheel.pendingPrize ?? startWheelSpin(match);
+    if (prize === null) return;
+    note(570, 0, 0.12, "triangle");
+    const turn = (prizeAngle(prize) - wheelAngle % 360 + 360) % 360;
+    wheelAngle += 3 * 360 + turn;
+    spinEnds = now + (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 2400);
+    save();
+    notify();
   }
   function toggleSound() {
     match.sound = !match.sound;
@@ -246,11 +275,9 @@ export function createSession() {
       alpha = loop.advance(dt, (seconds) => {
         if (match.phase === "playing") simulate(seconds);
       });
-      if (match.phase === "finished") {
-        save();
-        openPanel("result");
-      }
     }
+    if (visible && solo) advanceWheel(now);
+    if (visible && match.phase === "finished") openPanel("result");
     if (renderNeeded || active) {
       const minis = renderNeeded || now - lastMini > 65;
       draw(minis, alpha);
@@ -310,7 +337,7 @@ export function createSession() {
         if (panel || e.altKey || e.ctrlKey || e.metaKey) return;
         if (e.code === "Escape") {
           if (view) choose(0);
-          else openPanel("rules");
+          else openPanel(match.phase === "finished" ? "result" : "rules");
           return;
         }
         if (view) return;
@@ -359,6 +386,8 @@ export function createSession() {
   }
   return {
     mount,
+    arena,
+    solo,
     getRevision: () => revision,
     subscribe(callback: () => void) {
       listeners.add(callback);
@@ -367,7 +396,7 @@ export function createSession() {
       };
     },
     get state() {
-      return { match, view, panel, ready, message, pressed: performance.now() < pressedUntil };
+      return { match, view, panel, ready, message, wheelAngle, spinning: !!spinEnds, pressed: performance.now() < pressedUntil };
     },
     choose,
     setAim,

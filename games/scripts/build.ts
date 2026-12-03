@@ -19,6 +19,11 @@ const modes = {
     theme: "#142323",
     pages: [{ path: resolve(games, "classic.html"), portable: false }],
   },
+  solo: {
+    title: "浣熊推币机 · 单人转盘版",
+    theme: "#21101e",
+    pages: [{ path: resolve(games, "浣熊推币机-单人转盘.html"), portable: true }],
+  },
   prototype: {
     title: "中空币塔对战原型",
     theme: "#0b1011",
@@ -47,7 +52,7 @@ async function output(path: string, contents: string) {
 async function bundle(mode: Mode) {
   const { pages, title, theme } = modes[mode];
   const source = resolve(games, "src", mode);
-  const [compiled, style, marqueeStyle] = await Promise.all([
+  const [compiled, style, marqueeStyle, wheelStyle] = await Promise.all([
     build({
       entryPoints: [resolve(source, "entry.tsx")],
       bundle: true,
@@ -60,8 +65,9 @@ async function bundle(mode: Mode) {
       legalComments: "inline",
       charset: "utf8",
     }),
-    readFile(resolve(source, "style.css"), "utf8"),
+    readFile(resolve(games, "src", mode === "solo" ? "arena" : mode, "style.css"), "utf8"),
     readFile(resolve(games, "src/platform/tower-marquee.css"), "utf8"),
+    mode === "solo" ? readFile(resolve(source, "style.css"), "utf8") : "",
   ]);
   const script = compiled.outputFiles[0].text.replace(/<\/script/gi, "<\\/script");
   const html = (portable: boolean) => {
@@ -72,7 +78,7 @@ async function bundle(mode: Mode) {
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="${theme}"><title>${title}</title>
 <style>#root{display:contents}${style}
-${marqueeStyle}</style>
+${marqueeStyle}${wheelStyle}</style>
 </head><body><div id="root"></div><script>${script}</script></body></html>`;
     return portable ? embedArt(document) : document;
   };
