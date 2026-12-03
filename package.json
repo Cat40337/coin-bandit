@@ -1,0 +1,27 @@
+{
+  "name": "coin-bandit",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "node --import tsx scripts/serve.ts",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && node --import tsx scripts/build.ts",
+    "test": "node --import tsx --test games/tests/*.test.ts"
+  },
+  "dependencies": {
+    "matter-js": "0.20.0",
+    "pixi.js-legacy": "7.4.3",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0"
+  },
+  "devDependencies": {
+    "@types/matter-js": "^0.20.0",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "esbuild": "^0.25.12",
+    "tsx": "^4.21.0",
+    "typescript": "~5.9.3"
+  }
+}
