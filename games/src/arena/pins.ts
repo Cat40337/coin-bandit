@@ -2,7 +2,6 @@ import { flightPosition } from "./flight-path";
 import { frameScene } from "../platform/scene";
 import type { Team, Flight } from "../core/model";
 import ArenaBoard from "./board";
-import { silverCoin, useSilverCoins } from "./silver-coin";
 export default (() => {
   const width = 480,
     height = 386;
@@ -200,16 +199,6 @@ export default (() => {
     g.ellipse(2.1, 3.6, r * 1.05, r * 0.94, 0, 0, 2 * Math.PI);
     g.fill();
     g.scale(1, 0.95);
-    if (useSilverCoins) {
-      g.fillStyle = "#43505d";
-      g.beginPath();
-      g.arc(0, 0.9, r, 0, 2 * Math.PI);
-      g.fill();
-      g.scale(r, r);
-      silverCoin.paintFace(g, angle, heavy ? 0.76 : 1, (x / width - 0.5) * 1.35 + (y / height - 0.5) * 0.42);
-      g.restore();
-      return;
-    }
     const brass = g.createLinearGradient(-r, -r, r * 0.6, r);
     brass.addColorStop(0, "#fff1ac");
     brass.addColorStop(0.42, heavy ? "#ffc378" : "#ffd568");

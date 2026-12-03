@@ -1,6 +1,5 @@
 import type { CSSProperties } from "react";
 import type { Session } from "../arena/session";
-import { silverCoin } from "../arena/silver-coin";
 import { availableSpins, spinInterval, wheelPrizes } from "../core/wheel";
 
 const colors = ["#ff569c", "#ffab48", "#c3f75c", "#45f6d2", "#65baff", "#cc87ff"];
@@ -40,7 +39,7 @@ export function WheelConsole({ session }: { session: Session }) {
             })}
           </div>
           <div className="wheel-lamps" aria-hidden="true">{dialLamps}</div>
-          <div className="wheel-hub">{silverCoin && <img src={silverCoin.medallion} alt="" />}</div>
+          <div className="wheel-hub"><img src="assets/photo/coin.webp" alt="" /></div>
         </div>
         <Wing right />
       </div>
