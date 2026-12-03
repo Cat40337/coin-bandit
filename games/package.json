@@ -7,7 +7,7 @@
     "dev": "node --import tsx scripts/serve.ts",
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && node --import tsx scripts/build.ts",
-    "test": "node --import tsx --test games/tests/*.test.ts"
+    "test": "node --import tsx --test tests/*.test.ts"
   },
   "dependencies": {
     "matter-js": "0.20.0",

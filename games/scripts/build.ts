@@ -4,8 +4,7 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 
-export const project = fileURLToPath(new URL("../", import.meta.url));
-export const games = resolve(project, "games");
+export const games = fileURLToPath(new URL("../", import.meta.url));
 const modes = {
   arena: {
     title: "浣熊推币机 · 三队金币雨对战",
@@ -23,7 +22,7 @@ const modes = {
   prototype: {
     title: "中空币塔对战原型",
     theme: "#0b1011",
-    pages: [{ path: resolve(project, "中空币塔对战原型.html"), portable: true }],
+    pages: [{ path: resolve(games, "中空币塔对战原型.html"), portable: true }],
   },
 };
 type Mode = keyof typeof modes;

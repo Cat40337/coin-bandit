@@ -12,5 +12,5 @@
     "strictNullChecks": false,
     "strict": true
   },
-  "include": ["games/src", "scripts", "games/tests"]
+  "include": ["src", "scripts", "tests"]
 }
