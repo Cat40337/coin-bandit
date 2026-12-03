@@ -17,11 +17,12 @@ function start() {
   return match;
 }
 
-test("solo uses one player, both personal cards and a stationary outlet throughout a pusher cycle", () => {
+test("solo starts without cards and keeps the outlet stationary throughout a pusher cycle", () => {
   const match = start(), [team] = match.teams;
   assert.equal(match.teams.length, 1);
   assert.equal(team.players.length, 1);
-  assert.deepEqual(team.players[0].hand.map((c) => c.kind), ["heavy", "split"]);
+  assert.deepEqual(match.loadout, []);
+  assert.deepEqual(team.players[0].hand, []);
   const heights = new Set<number>();
   const table = teams.create().teams[0];
   for (let i = 0; i < 170; i++) {
@@ -35,6 +36,20 @@ test("solo uses one player, both personal cards and a stationary outlet througho
   assert.equal(team.players[0].drops, 0);
   assert(solo.valid(match));
   assert(!teams.valid(match) && !solo.valid(teams.create()));
+});
+
+test("a saved solo hand and armed split do not change the next paid drop", () => {
+  const match = start(), [team] = match.teams, [player] = team.players;
+  match.loadout = ["heavy", "split"];
+  player.hand = [{ kind: "heavy", from: 0, used: false }, { kind: "split", from: 0, used: true }];
+  player.armed = "split";
+  team.found = ["jade"];
+  assert(solo.valid(match));
+  assert(solo.drop(match, team, player));
+  assert.equal(team.flights.length, 1);
+  assert.equal(player.wallet, 99);
+  assert.equal(player.armed, null);
+  assert.equal(solo.useCard(match, team, player, 0), false);
 });
 
 test("solo accepts the next coin at half a second and rejects earlier drops, including after reload", () => {
@@ -65,7 +80,7 @@ test("solo play, payouts and saved progress continue past three minutes", () => 
   solo.step(match, 1 / 60);
   assert.equal(team.score, 0);
   assert.equal(team.players[0].wallet, 110);
-  assert.deepEqual([...team.found].sort(), ["jade", "ruby"]);
+  assert.deepEqual(team.found, []);
   assert.equal(team.spillRun.count, 1);
   assert.equal(availableSpins(match), 0);
   assert(solo.valid(JSON.parse(JSON.stringify(match))));
@@ -98,24 +113,28 @@ test("solo starts with loose coins and earns spins at 200 but only orders a towe
   assert(solo.valid(JSON.parse(JSON.stringify(match))));
 });
 
-test("each solo slot credits its printed points once, including when reloaded before the coin drains", () => {
+test("crossing 100 in any solo slot scores once and puts only the played coin on the shelf", () => {
   for (const [index, slot] of board.slots.entries()) {
     const match = start(), [team] = match.teams;
+    team.score = 99;
+    // Resume a cabinet that still had progress toward the retired rain bonus.
     team.charge = 99;
+    board.resume(team);
     atMouth(team, index);
-    assert.equal(team.score, 0);
     solo.step(match, 1 / 60);
-    assert.equal(team.score, slot.score);
-    assert.equal(team.charge, slot.score - 1);
-    assert.equal(team.rainCount, 1);
+    assert.equal(team.score, 99 + slot.score);
+    assert.equal(team.charge, 0);
+    assert.equal(team.rainCount, 0);
+    assert.equal(team.rainRemaining + team.chute.length, 0);
+    assert.equal(availableSpins(match), 0);
     const saved = JSON.parse(JSON.stringify(match));
     assert(solo.valid(saved));
     const restored = saved.teams[0];
     board.resume(restored);
     for (let i = 0; i < 185; i++) solo.step(saved, 1 / 60);
     assert.equal(restored.flights.length, 0);
-    assert.equal(restored.score, slot.score);
-    assert.equal(restored.rainCount, 1);
+    assert.equal(restored.score, 99 + slot.score);
+    assert.equal(restored.pieces.reduce((n, p) => n + p.stack, 0), 1);
   }
 });
 
@@ -187,7 +206,7 @@ test("each of the six winning sectors adds the exact prize to the shared hopper,
     assert.equal(team.rainRemaining, 30 + prize);
     assert.equal(team.players[0].wallet, 100);
     assert.equal(team.score, 200);
-    assert.equal(team.charge, 80);
+    assert.equal(team.charge, 0);
     assert.equal(team.rainCount, 0);
     const restored = JSON.parse(JSON.stringify(match));
     assert(solo.valid(restored));
@@ -197,9 +216,13 @@ test("each of the six winning sectors adds the exact prize to the shared hopper,
   }
 });
 
-test("wheel coins pass through the chute individually and survive a mid-delivery reload", () => {
+test("crossing 200 pays only the wheel prize through the chute, including after a mid-delivery reload", () => {
   let match = start();
-  match.teams[0].score = 200;
+  match.teams[0].score = 190;
+  atMouth(match.teams[0], 3);
+  solo.step(match, 1 / 60);
+  assert.equal(match.teams[0].score, 200);
+  assert.equal(match.teams[0].rainRemaining + match.teams[0].chute.length, 0);
   startWheelSpin(match, () => 0);
   finishWheelSpin(match);
   solo.step(match, 1 / 60);

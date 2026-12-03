@@ -7,7 +7,7 @@ export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Ses
   const [session] = useState(() => createSession(!!Wheel));
   const { arena, solo } = session;
   useSyncExternalStore(session.subscribe, session.getRevision);
-  const { match, view, ready, message, pressed } = session.state;
+  const { match, view, ready, message, pressed, autoDrop } = session.state;
   const team = match.teams[view],
     player = team.players[0],
     local = match.teams[0].players[0];
@@ -106,26 +106,26 @@ export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Ses
             返回我方
           </button>
         </div>
-        <section className={"jackpot flange" + (raining ? " paying" : "")} aria-label="分槽积分与金币雨">
-          <div className="meter">
-            <div className="meter-label">
-              <strong id="bonus-title">{raining && !solo ? "落币中" : "金币雨"}</strong>
-              <span>
-                <b id="charge">{team.charge}</b> / 100
-              </span>
+        {!solo && (
+          <section className={"jackpot flange" + (raining ? " paying" : "")} aria-label="分槽积分与金币雨">
+            <div className="meter">
+              <div className="meter-label">
+                <strong id="bonus-title">{raining ? "落币中" : "金币雨"}</strong>
+                <span>
+                  <b id="charge">{team.charge}</b> / 100
+                </span>
+              </div>
+              <div className="lamps" id="lamps" aria-hidden="true">
+                {Array.from({ length: 10 }, (_, i) => (
+                  <i key={i} className={team.charge >= (i + 1) * 10 ? "on" : ""} />
+                ))}
+              </div>
             </div>
-            <div className="lamps" id="lamps" aria-hidden="true">
-              {Array.from({ length: 10 }, (_, i) => (
-                <i key={i} className={team.charge >= (i + 1) * 10 ? "on" : ""} />
-              ))}
+            <div className="hopper">
+              <strong>奖励 <b>30</b> 枚</strong>
             </div>
-          </div>
-          <div className="hopper">
-            <strong>
-              {solo && raining ? <>币仓出币中</> : <>奖励 <b>30</b> 枚</>}
-            </strong>
-          </div>
-        </section>
+          </section>
+        )}
         <section className="glass" aria-label="满幅针板与推币台">
           <canvas
             id="targets"
@@ -156,7 +156,7 @@ export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Ses
               min="0"
               max="100"
               value={player.aim}
-              disabled={!!view || match.phase === "finished"}
+              disabled={!!view || autoDrop || match.phase === "finished"}
               onChange={(e) => session.setAim(e.currentTarget.valueAsNumber)}
               aria-label="落点位置"
             />
@@ -166,7 +166,7 @@ export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Ses
               <img src="assets/photo/coin.webp" alt="余币" />
               <b id="wallet">{local.wallet}</b>
             </strong>
-            <small id="cost">{view ? "观战中" : match.phase === "ready" ? "投币开局" : "每次 1 枚"}</small>
+            <small id="cost">{view ? "观战中" : match.phase === "ready" ? "投币开局" : autoDrop && !local.wallet ? "等待回币" : "每次 1 枚"}</small>
           </div>
           <button
             id="drop"
@@ -177,27 +177,43 @@ export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Ses
           >
             投币
           </button>
+          {solo && (
+            <button
+              id="auto-drop"
+              type="button"
+              aria-pressed={autoDrop}
+              aria-keyshortcuts="Space"
+              title="空格切换，固定当前落点连续投币"
+              disabled={!ready || match.phase === "finished"}
+              onClick={session.toggleAutoDrop}
+            >
+              <span className="auto-switch" aria-hidden="true" />
+              自动投币
+            </button>
+          )}
         </div>
-        <nav className="drawers flange" aria-label={solo ? "我的物品" : "本队物品"}>
-          <button id="hand" onClick={() => session.openPanel("hand")}>
-            <span>
-              出战卡牌{" "}
-              <b id="hand-count">
-                {match.phase === "ready" ? match.loadout.length : player.hand.filter((c) => !c.used).length}/2
-              </b>
-            </span>
-            <i className="card-pair" aria-hidden="true"></i>
-          </button>
-          <button id="album" onClick={() => session.openPanel("album")}>
-            <span id="album-title">{solo ? "我的图鉴" : view ? "对手图鉴" : "我队图鉴"}</span>
-            <b id="gem-count">{team.found.length}/3</b>
-            <span className="jewels" aria-hidden="true">
-              <img src="assets/photo/ruby.webp" alt="" />
-              <img src="assets/photo/jade.webp" alt="" />
-              <img src="assets/photo/crystal.webp" alt="" />
-            </span>
-          </button>
-        </nav>
+        {!solo && (
+          <nav className="drawers flange" aria-label="本队物品">
+            <button id="hand" onClick={() => session.openPanel("hand")}>
+              <span>
+                出战卡牌{" "}
+                <b id="hand-count">
+                  {match.phase === "ready" ? match.loadout.length : player.hand.filter((c) => !c.used).length}/2
+                </b>
+              </span>
+              <i className="card-pair" aria-hidden="true"></i>
+            </button>
+            <button id="album" onClick={() => session.openPanel("album")}>
+              <span id="album-title">{view ? "对手图鉴" : "我队图鉴"}</span>
+              <b id="gem-count">{team.found.length}/3</b>
+              <span className="jewels" aria-hidden="true">
+                <img src="assets/photo/ruby.webp" alt="" />
+                <img src="assets/photo/jade.webp" alt="" />
+                <img src="assets/photo/crystal.webp" alt="" />
+              </span>
+            </button>
+          </nav>
+        )}
       </main>
       <Drawer session={session} />
     </>

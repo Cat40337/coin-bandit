@@ -33,7 +33,7 @@ export default function makeTeamMatch(
     }
     return result;
   }
-  function create(loadout: CardKind[] = ["heavy", solo ? "split" : "gate"]): Match {
+  function create(loadout: CardKind[] = ["heavy", "gate"]): Match {
     const aliases = shuffled(names);
     const template = makeBoard();
     const teams: Team[] = teamNames.map((name, t): Team => ({
@@ -64,17 +64,17 @@ export default function makeTeamMatch(
         hand: [],
       })),
     }));
-    const match: Match = { version: 2, phase: "ready", elapsed: 0, teams, loadout: [...loadout], sound: true };
+    const match: Match = { version: 2, phase: "ready", elapsed: 0, teams, loadout: solo ? [] : [...loadout], sound: true };
     if (solo) match.wheel = { used: 0, lastPrize: null };
     return match;
   }
   function start(match: Match) {
-    if (match.phase !== "ready" || !validPair(match.loadout)) return false;
+    if (match.phase !== "ready") return false;
     if (solo) {
-      match.teams[0].players[0].hand = match.loadout.map((kind) => ({ kind, from: 0, used: false }));
       match.phase = "playing";
       return true;
     }
+    if (!validPair(match.loadout)) return false;
     const out = match.teams.map((team, t) =>
       team.players.map((p, seat) => {
         const brought = !t && !seat ? match.loadout : shuffled(kinds).slice(0, 2);
@@ -92,7 +92,7 @@ export default function makeTeamMatch(
   }
   function useCard(match: Match, team: Team, player: Player, i: number) {
     const card = player.hand[i];
-    if (match.phase !== "playing" || !card || card.used) return false;
+    if (solo || match.phase !== "playing" || !card || card.used) return false;
     if (card.kind === "gate") {
       if (team.gateRemaining > 0) return false;
       team.gateRemaining = 5;
@@ -110,7 +110,7 @@ export default function makeTeamMatch(
     player.wallet--;
     player.drops++;
     player.readyAt = match.elapsed + dropInterval;
-    const effect = player.armed;
+    const effect = solo ? null : player.armed;
     player.armed = null;
     const aim = physics.sharedSpout ? team.players[0].aim : player.aim;
     for (const side of effect === "split" ? [-1, 1] : [0]) {
@@ -162,8 +162,10 @@ export default function makeTeamMatch(
   function payout(team: Team, p: Piece) {
     const gem = p.kind !== "coin",
       value = gem ? 5 : p.stack;
-    if (!solo) team.score += gem ? 100 : p.stack * 10;
-    if (gem && !team.found.includes(p.kind)) team.found.push(p.kind);
+    if (!solo) {
+      team.score += gem ? 100 : p.stack * 10;
+      if (gem && !team.found.includes(p.kind)) team.found.push(p.kind);
+    }
     for (let i = 0; i < value; i++) {
       team.players[team.nextRecipient].wallet++;
       team.nextRecipient = (team.nextRecipient + 1) % team.players.length;
@@ -230,7 +232,7 @@ export default function makeTeamMatch(
       !["ready", "playing", "finished"].includes(match.phase) ||
       !number(match.elapsed) ||
       match.elapsed > duration ||
-      !(match.phase === "ready"
+      !(solo || match.phase === "ready"
         ? Array.isArray(match.loadout) &&
           match.loadout.length <= 2 &&
           match.loadout.every((k) => kinds.includes(k)) &&
@@ -316,7 +318,7 @@ export default function makeTeamMatch(
             [p.aim, p.target, p.readyAt, p.thinkAt, p.throwAt, p.cardAt, p.drops].every(number) &&
             (p.armed === null || ["split", "heavy"].includes(p.armed)) &&
             Array.isArray(p.hand) &&
-            p.hand.length === (match.phase === "ready" ? 0 : 2) &&
+            (p.hand.length === (match.phase === "ready" ? 0 : 2) || (solo && p.hand.length === 0)) &&
             p.hand.every(
               (c) => c && kinds.includes(c.kind) && Number.isInteger(c.from) &&
                 c.from >= 0 && c.from < teamNames.length && typeof c.used === "boolean",
@@ -325,5 +327,5 @@ export default function makeTeamMatch(
     );
     return validTeams && (solo ? validWheel(match.wheel, match.teams[0].score) : match.wheel === undefined);
   }
-  return { cards, kinds, duration, create, start, useCard, drop, step, valid, spillLabel };
+  return { cards, kinds: solo ? [] : kinds, duration, create, start, useCard, drop, step, valid, spillLabel };
 }

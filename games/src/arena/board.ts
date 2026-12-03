@@ -79,7 +79,7 @@ const ArenaBoard = (() => {
       Object.assign(team, {
         boardVersion: 2,
         pinEpoch: pinEpoch + index * 1.7,
-        charge: 80,
+        charge: match.wheel ? 0 : 80,
         rainRemaining: 0,
         rainDelay: 0,
         rainCount: 0,
@@ -125,6 +125,9 @@ const ArenaBoard = (() => {
       team.pendingTowers = Math.max(0, Math.floor(team.score / towerRules.solo.scoreInterval) - started);
       team.cabinetMode = "solo";
     }
+    // Old solo saves share one hopper queue for already-awarded rain and wheel prizes.
+    // Retire their meter without discarding coins that are waiting for delivery.
+    if (team.cabinetMode === "solo") team.charge = 0;
     bedPhysics.resume(team);
     towerPhysics.resume(team);
     team.chute ??= [];
@@ -148,8 +151,6 @@ const ArenaBoard = (() => {
 
   function creditSlot(team: Team, index: number) {
     const slot = slots[index];
-    if (team.cabinetMode === "solo") team.score += slot.score;
-    team.charge += slot.score;
     team.impacts.push({
       slot: index,
       x: (slot.left + slot.right) / 2,
@@ -157,6 +158,11 @@ const ArenaBoard = (() => {
       value: slot.score,
       life: 0.65,
     });
+    if (team.cabinetMode === "solo") {
+      team.score += slot.score;
+      return;
+    }
+    team.charge += slot.score;
     if (team.charge >= THRESHOLD) {
       team.charge -= THRESHOLD;
       team.rainRemaining += REWARD;

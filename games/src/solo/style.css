@@ -1,6 +1,46 @@
 .cabinet {
   width: min(100%, max(320px, 39svh), 532px);
 }
+.deck {
+  grid-template-areas: "aim wallet drop" "auto wallet drop";
+  height: auto;
+  row-gap: 0;
+}
+.deck .aim { grid-area: aim; }
+.deck .wallet { grid-area: wallet; }
+.deck #drop { grid-area: drop; height: clamp(38px, 10cqw, 55px); }
+#auto-drop {
+  grid-area: auto;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .5em;
+  min-height: 32px;
+  border: 1px solid var(--brass);
+  border-radius: 6px;
+  background: #2b1b22;
+  color: var(--cream);
+  font-size: clamp(13px, 3.3cqw, 18px);
+  font-weight: 750;
+}
+.auto-switch {
+  display: inline-flex;
+  align-items: center;
+  width: 1.8em;
+  height: 1em;
+  padding: 2px;
+  border: 1px solid currentColor;
+  border-radius: 1em;
+}
+.auto-switch::before {
+  content: "";
+  width: .6em;
+  height: .6em;
+  border-radius: 50%;
+  background: currentColor;
+}
+#auto-drop[aria-pressed="true"] { color: var(--aqua); border-color: currentColor; }
+#auto-drop[aria-pressed="true"] .auto-switch { justify-content: flex-end; }
 .wheel-console {
   --chase: 3.9s;
   overflow: hidden;

@@ -1,7 +1,7 @@
 import { bindPointerAim } from "../platform/pointer-aim";
 import { GameLoop } from "../platform/game-loop";
 import { SpaceDrop } from "../platform/space-drop";
-import makeTeamMatch from "../core/match";
+import makeTeamMatch, { canDrop } from "../core/match";
 import type { Match, CardKind } from "../core/model";
 import ArenaBoard from "./board";
 import ArenaTray from "./tray";
@@ -55,7 +55,8 @@ export function createSession(solo = false) {
     pressedUntil = 0,
     screens: Screens;
   const loop = new GameLoop(0.15);
-  const spaceDrop = new SpaceDrop(drop);
+  let autoDrop = false;
+  const spaceDrop = new SpaceDrop(solo ? toggleAutoDrop : drop);
   let match = load(),
     view = 0,
     panel: Panel = "",
@@ -114,7 +115,7 @@ export function createSession(solo = false) {
     draw(true);
   }
   function setAim(value: number) {
-    if (view || panel || match.phase === "finished") return;
+    if (view || panel || autoDrop || match.phase === "finished") return;
     const player = local();
     const aim = Math.max(0, Math.min(100, value));
     if (aim === player.aim) return;
@@ -137,6 +138,16 @@ export function createSession(solo = false) {
     } else if (!local().wallet) say("等待推台落币补充余币");
   }
 
+  function toggleAutoDrop() {
+    if (!solo || !ready || view || panel || match.phase === "finished") return;
+    if (!autoDrop) {
+      drop();
+      if (match.phase !== "playing") return;
+    }
+    autoDrop = !autoDrop;
+    notify();
+  }
+
   function draw(minis: boolean, alpha = 1) {
     if (!ready || !screens) return;
     ArenaBumpers.draw(screens.targets, current(), alpha);
@@ -147,6 +158,7 @@ export function createSession(solo = false) {
       );
   }
   function openPanel(value: Panel) {
+    if (solo && (value === "hand" || value === "album")) return;
     spaceDrop.release();
     panel = value;
     loop.pause();
@@ -164,6 +176,7 @@ export function createSession(solo = false) {
     const sound = match.sound;
     match = fresh(match.loadout.length === 2 ? match.loadout : undefined);
     match.sound = sound;
+    autoDrop = false;
     wheelAngle = 0;
     spinEnds = 0;
     nextSpinAt = 0;
@@ -223,7 +236,9 @@ export function createSession(solo = false) {
       previousHits = team.impacts.at(-1);
     const lastPayout = team.spillRun?.count || 0;
     arena.step(match, dt);
-    spaceDrop.advance(match, local());
+    if (solo) {
+      if (autoDrop && canDrop(match, local())) drop();
+    } else spaceDrop.advance(match, local());
     if (match.sound && audio?.state === "running") {
       const count = team.spillRun?.count || 0;
       if (count > lastPayout && audio.currentTime >= nextSpillNote) {
@@ -309,7 +324,7 @@ export function createSession(solo = false) {
         !view &&
         !panel &&
         match.phase !== "finished" &&
-        (!(e.target instanceof HTMLButtonElement) || e.target.id === "drop"),
+        (!(e.target instanceof HTMLButtonElement) || e.target.id === "drop" || e.target.id === "auto-drop"),
     );
     bindPointerAim(
       surface.targets,
@@ -377,6 +392,7 @@ export function createSession(solo = false) {
       for (const canvas of [surface.tray, ...surface.minis]) ArenaTray.detach(canvas);
       for (const canvas of [surface.targets, surface.tray, ...surface.minis]) releaseScene(canvas);
       ready = false;
+      autoDrop = false;
       screens = undefined;
       if (audio) {
         void audio.close();
@@ -396,11 +412,12 @@ export function createSession(solo = false) {
       };
     },
     get state() {
-      return { match, view, panel, ready, message, wheelAngle, spinning: !!spinEnds, pressed: performance.now() < pressedUntil };
+      return { match, view, panel, ready, message, autoDrop, wheelAngle, spinning: !!spinEnds, pressed: performance.now() < pressedUntil };
     },
     choose,
     setAim,
     drop,
+    toggleAutoDrop,
     openPanel,
     dismiss,
     restart,

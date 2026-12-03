@@ -22,7 +22,7 @@ export function Drawer({ session }: { session: Session }) {
   const titles = {
     "": "",
     hand: view ? "对手手牌" : "出战卡牌",
-    album: solo ? "我的图鉴" : view ? "对手图鉴" : "我队图鉴",
+    album: view ? "对手图鉴" : "我队图鉴",
     rules: "机台玩法",
     result: "对局结束",
   };
@@ -53,7 +53,7 @@ export function Drawer({ session }: { session: Session }) {
               <p className="dialog-copy">开局后可查看对手手牌。</p>
             ) : (
               <>
-                <p className="dialog-copy">{solo ? "带上这两张卡，每张在本局可以使用一次。" : "选两张出战卡。开局后留一张，另一张传给下队。"}</p>
+                <p className="dialog-copy">选两张出战卡。开局后留一张，另一张传给下队。</p>
                 {arena.kinds.map((kind) => {
                   const selected = match.loadout.includes(kind),
                     card = arena.cards[kind];
