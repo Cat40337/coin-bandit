@@ -92,10 +92,19 @@
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(145deg, #fff9dc, #b98a52 20%, #49313a 51%, #9b6e51 76%, #e1ba7d);
+  background: linear-gradient(145deg, #f1fbff, #a2b8c5 20%, #41404c 51%, #8a8792 76%, #ded5ce);
   box-shadow: 0 2px 4px #180f21;
 }
-.wheel-hub img { width: 75%; height: 75%; }
+.wheel-hub img { width: 86%; height: 86%; }
+.wallet img { filter: grayscale(1) brightness(1.38) contrast(1.16); }
+.hopper::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: inherit;
+  clip-path: polygon(7% 33%, 91% 33%, 84% 94%, 10% 94%);
+  filter: grayscale(1) brightness(1.1) contrast(1.13);
+}
 .wheel-rim::after {
   content: "";
   position: absolute;

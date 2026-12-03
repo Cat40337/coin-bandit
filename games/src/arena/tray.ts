@@ -4,6 +4,7 @@ import type { Team, Piece, Tower, Discharge } from "../core/model";
 import { flightPosition } from "./flight-path";
 import ArenaBoard from "./board";
 import ArenaTowers from "./towers";
+import { prepareSilverCoin, silverCoin, useSilverCoins } from "./silver-coin";
 type Camera = { height: number; mini: boolean; y: (value: number) => number; alpha: number; rise: number };
 type RearPanel = (
   g: CanvasRenderingContext2D,
@@ -79,15 +80,15 @@ export default (() => {
         }),
     ),
   ).then(() => {
+    if (useSilverCoins) prepareSilverCoin(readyArt.coin);
     for (const light of [0.88, 1, 1.12, 1.26]) {
-      coinFinishes.push([0, 0.8, 2.35, 3.6, 5.1].map((angle) => metalFace(readyArt.coin, light, angle)));
+      coinFinishes.push([0, 0.8, 2.35, 3.6, 5.1].map((angle) =>
+        useSilverCoins ? silverCoin.projected(light, angle) : metalFace(readyArt.coin, light, angle),
+      ));
     }
   });
 
-  function finishTowerMetal() {
-    if (towerFaces.length) return;
-    // The lift stacks stamped brass tokens. Their milled edges turn darker
-    // underneath neighbouring courses while the struck faces catch the lamp.
+  function finishBrassFaces() {
     for (const bright of [0.68, 0.96, 1.21]) {
       const face = canvasOf(84, 84),
         g = face.getContext("2d");
@@ -107,18 +108,29 @@ export default (() => {
       g.fillRect(0, 0, 84, 84);
       towerFaces.push(face);
     }
+  }
+
+  function finishTowerMetal() {
+    if (towerEdge) return;
     towerEdge = canvasOf(84, 84);
     const g = towerEdge.getContext("2d");
-    g.drawImage(towerFaces[0], 0, 0);
+    if (useSilverCoins) {
+      g.beginPath();
+      g.arc(42, 42, 41.5, 0, 2 * Math.PI);
+      g.fill();
+    } else {
+      finishBrassFaces();
+      g.drawImage(towerFaces[0], 0, 0);
+    }
     g.globalCompositeOperation = "source-atop";
     const metal = g.createLinearGradient(0, 2, 84, 67);
-    metal.addColorStop(0, "#6a431e");
-    metal.addColorStop(0.35, "#d4ae61");
-    metal.addColorStop(0.62, "#725024");
-    metal.addColorStop(1, "#402d1e");
+    metal.addColorStop(0, useSilverCoins ? "#3b4a5a" : "#6a431e");
+    metal.addColorStop(0.35, useSilverCoins ? "#d4e4eb" : "#d4ae61");
+    metal.addColorStop(0.62, useSilverCoins ? "#5c6875" : "#725024");
+    metal.addColorStop(1, useSilverCoins ? "#2c343e" : "#402d1e");
     g.fillStyle = metal;
     g.fillRect(0, 0, 84, 84);
-    g.strokeStyle = "rgba(255,228,134,.34)";
+    g.strokeStyle = useSilverCoins ? "#f0f9ff88" : "rgba(255,228,134,.34)";
     g.lineWidth = 1.1;
     for (let x = 2; x < 94; x += 3.8) {
       g.beginPath();
@@ -437,7 +449,7 @@ export default (() => {
     }
     if (p.rain && p.air > 1 && p.vz < 0) {
       effect((ctx) => {
-        ctx.strokeStyle = "rgba(255,210,107,.38)";
+        ctx.strokeStyle = useSilverCoins ? "#c7e4f361" : "rgba(255,210,107,.38)";
         ctx.lineWidth = 1.1;
         ctx.beginPath();
         ctx.moveTo(x - p.vx * scale * 0.016, pos + p.vz * 0.016 * airScale);
@@ -491,7 +503,7 @@ export default (() => {
     }
     if (!camera.mini && !motionPreference.matches && p.stack === 1 && glint > 0.1) {
       effect((ctx) => {
-        ctx.strokeStyle = "rgba(255,242,193," + glint * 0.8 + ")";
+        ctx.strokeStyle = (useSilverCoins ? "rgba(226,248,255," : "rgba(255,242,193,") + glint * 0.8 + ")";
         ctx.lineWidth = 1.3;
         ctx.beginPath();
         ctx.ellipse(x, pos - h * 0.16, width * 0.44, h * 0.38, 0, 3.3, 4.9);
@@ -552,9 +564,15 @@ export default (() => {
       ctx.save();
       ctx.translate(x + dx * k * 0.5, faceY + dy * k * 0.5);
       ctx.transform(x1, y1, x2, y2, 0, 0);
-      if (k === 2 && yaw) ctx.rotate(yaw);
-      const img = k === 2 ? towerFaces[material % 3] : towerEdge;
-      ctx.drawImage(img, -width / 2, -width / 2, width, width);
+      if (useSilverCoins && k === 2) {
+        ctx.scale(width / 2, width / 2);
+        const normalToLamp = sin * (0.82 * fallX + 0.57 * fallY);
+        silverCoin.paintFace(ctx, yaw, 0.76 + (material % 3) * 0.17, normalToLamp * 0.95);
+      } else {
+        if (k === 2 && yaw) ctx.rotate(yaw);
+        const img = k === 2 ? towerFaces[material % 3] : towerEdge;
+        ctx.drawImage(img, -width / 2, -width / 2, width, width);
+      }
       ctx.restore();
     }
   }

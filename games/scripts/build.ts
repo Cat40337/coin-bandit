@@ -61,7 +61,10 @@ async function bundle(mode: Mode) {
       format: "iife",
       platform: "browser",
       target: "es2022",
-      define: { "process.env.NODE_ENV": '"production"' },
+      define: {
+        "process.env.NODE_ENV": '"production"',
+        "process.env.COIN_METAL": JSON.stringify(mode === "solo" ? "silver" : "brass"),
+      },
       legalComments: "inline",
       charset: "utf8",
     }),

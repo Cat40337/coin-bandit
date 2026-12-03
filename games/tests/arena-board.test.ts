@@ -1,4 +1,5 @@
 import type { Match, Team } from "../src/core/model";
+import { atMouth } from "./fixtures";
 import board from "../src/arena/board";
 import bed from "../src/arena/bed";
 import towerPhysics from "../src/arena/towers";
@@ -52,17 +53,6 @@ test("the apron and reward chute release inclined coins without forcing them to 
   assert.equal(team.pieces.length, 2);
   assert(team.pieces.every(p => p.air > 0 && p.tilt > 0 && p.omega === 0));
 });
-
-function atMouth(team: Team, index: number) {
-  board.physics.feed(team, {}, 50, 0);
-  const f = team.flights.at(-1),
-    slot = board.slots[index];
-  f.x = f.prevX = (slot.left + slot.right) / 2;
-  f.y = f.prevY = board.scoreY - 0.4;
-  f.vx = 0;
-  f.vy = 100;
-  return f;
-}
 
 test("a moving nozzle sets the launch position and only the exit slot awards charge", () => {
   const { arena, match, team } = setup();

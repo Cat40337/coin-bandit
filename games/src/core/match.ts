@@ -162,7 +162,7 @@ export default function makeTeamMatch(
   function payout(team: Team, p: Piece) {
     const gem = p.kind !== "coin",
       value = gem ? 5 : p.stack;
-    team.score += gem ? 100 : p.stack * 10;
+    if (!solo) team.score += gem ? 100 : p.stack * 10;
     if (gem && !team.found.includes(p.kind)) team.found.push(p.kind);
     for (let i = 0; i < value; i++) {
       team.players[team.nextRecipient].wallet++;
@@ -254,7 +254,7 @@ export default function makeTeamMatch(
           (team.spillRun &&
             Number.isSafeInteger(team.spillRun.count) &&
             team.spillRun.count > 0 &&
-            team.spillRun.count <= team.score / 10 &&
+            (solo || team.spillRun.count <= team.score / 10) &&
             number(team.spillRun.at) &&
             team.spillRun.at <= match.elapsed)) &&
         (team.pendingTowers === undefined ||

@@ -7,6 +7,7 @@ import towers from "../src/arena/towers";
 import makeTeamMatch from "../src/core/match";
 import type { Team } from "../src/core/model";
 import { availableSpins, finishWheelSpin, prizeAngle, startWheelSpin, wheelPrizes } from "../src/core/wheel";
+import { atMouth } from "./fixtures";
 
 const solo = makeTeamMatch(board.physics, () => [], () => 0.5, "solo");
 const teams = makeTeamMatch(board.physics, () => []);
@@ -58,11 +59,15 @@ test("solo play, payouts and saved progress continue past three minutes", () => 
   assert(match.elapsed > 180);
   assert.equal(match.phase, "playing");
   assert(solo.drop(match, team, team.players[0]));
-  team.score = 190;
-  team.pieces.push(arenaDeck.piece(200, board.front + 1, false));
+  for (const [x, kind] of [[70, "ruby"], [200, "jade"], [350, "coin"]] as const) {
+    team.pieces.push(arenaDeck.piece(x, board.front + 1, false, kind));
+  }
   solo.step(match, 1 / 60);
-  assert.equal(team.score, 200);
-  assert.equal(availableSpins(match), 1);
+  assert.equal(team.score, 0);
+  assert.equal(team.players[0].wallet, 110);
+  assert.deepEqual([...team.found].sort(), ["jade", "ruby"]);
+  assert.equal(team.spillRun.count, 1);
+  assert.equal(availableSpins(match), 0);
   assert(solo.valid(JSON.parse(JSON.stringify(match))));
 });
 
@@ -72,27 +77,46 @@ test("solo starts with loose coins and earns spins at 200 but only orders a towe
   assert.equal(board.towerStatus(team).rear, "下塔差 1000 分");
   team.score = 190;
   assert.equal(startWheelSpin(match), null);
-  for (const [x, kind] of [[70, "ruby"], [200, "jade"], [350, "coin"]] as const) {
-    team.pieces.push(arenaDeck.piece(x, board.front + 1, false, kind));
-  }
+  atMouth(team, 3);
   solo.step(match, 1 / 60);
-  assert.equal(team.score, 400);
-  assert.equal(team.players[0].wallet, 111);
-  assert.equal(availableSpins(match), 2);
+  assert.equal(team.score, 200);
+  assert.equal(team.players[0].wallet, 100);
+  assert.equal(availableSpins(match), 1);
   assert.equal(team.towers.length + team.pendingTowers, 0);
-  team.score = 990;
-  assert.equal(board.towerStatus(team).rear, "下塔差 10 分");
-  team.pieces.push(arenaDeck.piece(200, board.front + 1, false));
+  team.score = 975;
+  assert.equal(board.towerStatus(team).rear, "下塔差 25 分");
+  atMouth(team, 1);
   solo.step(match, 1 / 60);
   assert.equal(availableSpins(match), 5);
   assert.equal(team.towers.length, 1);
   assert.equal(team.towers[0].phase, "build");
   assert.equal(team.towers[0].targetLayers, 20);
-  team.score = 1990;
-  team.pieces.push(arenaDeck.piece(200, board.front + 1, false));
+  team.score = 1975;
+  atMouth(team, 5);
   solo.step(match, 1 / 60);
   assert.equal(team.pendingTowers, 1);
   assert(solo.valid(JSON.parse(JSON.stringify(match))));
+});
+
+test("each solo slot credits its printed points once, including when reloaded before the coin drains", () => {
+  for (const [index, slot] of board.slots.entries()) {
+    const match = start(), [team] = match.teams;
+    team.charge = 99;
+    atMouth(team, index);
+    assert.equal(team.score, 0);
+    solo.step(match, 1 / 60);
+    assert.equal(team.score, slot.score);
+    assert.equal(team.charge, slot.score - 1);
+    assert.equal(team.rainCount, 1);
+    const saved = JSON.parse(JSON.stringify(match));
+    assert(solo.valid(saved));
+    const restored = saved.teams[0];
+    board.resume(restored);
+    for (let i = 0; i < 185; i++) solo.step(saved, 1 / 60);
+    assert.equal(restored.flights.length, 0);
+    assert.equal(restored.score, slot.score);
+    assert.equal(restored.rainCount, 1);
+  }
 });
 
 test("a solo tower receives 120 coins, rises as 20 rings and sheds those same 120 coins at the lip", () => {

@@ -148,6 +148,7 @@ const ArenaBoard = (() => {
 
   function creditSlot(team: Team, index: number) {
     const slot = slots[index];
+    if (team.cabinetMode === "solo") team.score += slot.score;
     team.charge += slot.score;
     team.impacts.push({
       slot: index,
