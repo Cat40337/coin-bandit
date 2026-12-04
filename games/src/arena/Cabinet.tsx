@@ -3,8 +3,13 @@ import { type ComponentType, useLayoutEffect, useRef, useState, useSyncExternalS
 import { createSession, type Session } from "./session";
 import ArenaBoard from "./board";
 import { Drawer } from "./Drawer";
-export function Cabinet({ wheel: Wheel }: { wheel?: ComponentType<{ session: Session }> }) {
-  const [session] = useState(() => createSession(!!Wheel));
+import type { CoinAudio } from "../solo/coin-audio";
+
+export function Cabinet({ wheel: Wheel, coinAudio }: {
+  wheel?: ComponentType<{ session: Session }>;
+  coinAudio?: () => CoinAudio;
+}) {
+  const [session] = useState(() => createSession(!!Wheel, coinAudio?.()));
   const { arena, solo } = session;
   useSyncExternalStore(session.subscribe, session.getRevision);
   const { match, view, ready, message, pressed, autoDrop } = session.state;

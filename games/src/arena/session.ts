@@ -2,11 +2,12 @@ import { bindPointerAim } from "../platform/pointer-aim";
 import { GameLoop } from "../platform/game-loop";
 import { SpaceDrop } from "../platform/space-drop";
 import makeTeamMatch, { canDrop } from "../core/match";
-import type { Match, CardKind } from "../core/model";
+import type { Match, CardKind, Piece } from "../core/model";
 import ArenaBoard from "./board";
 import ArenaTray from "./tray";
 import ArenaBumpers from "./pins";
 import ArenaSound from "./sound";
+import type { CoinAudio } from "../solo/coin-audio";
 import { releaseScene } from "../platform/scene";
 import { finishWheelSpin, prizeAngle, startWheelSpin } from "../core/wheel";
 import { PlayHistory } from "../solo/history";
@@ -18,7 +19,7 @@ export interface Screens {
   targets: HTMLCanvasElement;
   minis: HTMLCanvasElement[];
 }
-export function createSession(solo = false) {
+export function createSession(solo = false, coins?: CoinAudio) {
   const arena = makeTeamMatch(ArenaBoard.physics, ArenaBoard.bed, Math.random, solo ? "solo" : "teams");
   const storageKey = solo ? "coin-bandit.solo-wheel.v1" : "coin-bandit.rain.v1";
   const history = solo ? new PlayHistory(() => localStorage) : null;
@@ -121,6 +122,7 @@ export function createSession(solo = false) {
       const Audio = window.AudioContext || window.webkitAudioContext;
       if (Audio && !audio) audio = new Audio();
       if (audio?.state === "suspended") audio.resume().catch(() => {});
+      if (audio) coins?.prepare(audio);
     } catch {}
   }
   function say(text: string, seconds = 1.5) {
@@ -155,8 +157,12 @@ export function createSession(solo = false) {
     const log = history?.observe(match);
     if (arena.drop(match, match.teams[0], local())) {
       if (log) observeDrop(log, match, automatic);
-      note(440, 0, 0.045, "triangle");
-      note(690, 0.03, 0.07);
+      if (coins) {
+        if (match.sound) coins.play(audio, "insert", .95, local().aim / 50 - 1);
+      } else {
+        note(440, 0, 0.045, "triangle");
+        note(690, 0.03, 0.07);
+      }
       renderNeeded = true;
       pressedUntil = performance.now() + 110;
       notify();
@@ -187,6 +193,7 @@ export function createSession(solo = false) {
     if (solo && (value === "hand" || value === "album")) return;
     spaceDrop.release();
     panel = value;
+    quietCoins();
     loop.pause();
     save();
     notify();
@@ -199,6 +206,7 @@ export function createSession(solo = false) {
     notify();
   }
   function restart() {
+    quietCoins();
     history?.restart();
     historyNotice = "";
     const sound = match.sound;
@@ -238,13 +246,13 @@ export function createSession(solo = false) {
       nextSpinAt = now + 700;
       save();
       say("转盘出币 · " + prize + " 枚", 2);
-      note(820, 0, 0.12, "triangle");
+      // The dispenser sounds as its coins actually enter the chute.
       return;
     }
     if (now < nextSpinAt) return;
     const prize = match.wheel.pendingPrize ?? startWheelSpin(match);
     if (prize === null) return;
-    note(570, 0, 0.12, "triangle");
+    if (match.sound) coins?.play(audio, "slot", .65);
     const turn = (prizeAngle(prize) - wheelAngle % 360 + 360) % 360;
     wheelAngle += 3 * 360 + turn;
     spinEnds = now + (window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 100 : 2400);
@@ -253,19 +261,39 @@ export function createSession(solo = false) {
   }
   function toggleSound() {
     match.sound = !match.sound;
-    unlockSound();
-    note(620);
+    if (match.sound) {
+      unlockSound();
+      if (coins) coins.play(audio, "insert", .6);
+      else note(620);
+    } else quietCoins();
     save();
     notify();
   }
   let nextPinNote = 0,
     nextSpillNote = 0;
+  let collected = 0, collectedPan = 0, collectionAt = 0;
+  function quietCoins() {
+    coins?.stop();
+    collected = collectedPan = 0;
+  }
+  function collect(piece: Piece) {
+    history.payout(piece);
+    if (!match.sound || !audio || piece.kind !== "coin") return;
+    if (!collected) collectionAt = match.elapsed + .045;
+    collected += piece.stack;
+    collectedPan += (piece.x - 250) / 245 * piece.stack;
+  }
+  function contact(kind: string, strength: number, pan: number) {
+    if (!coins) ArenaSound.play(audio, { kind, strength, pan });
+    else if (kind === "rim" || kind === "land" || kind === "shelf" || kind === "pin")
+      coins.play(audio, kind, strength, pan);
+  }
   function simulate(dt: number) {
     const team = current(),
       previousHits = team.impacts.at(-1);
-    const lastPayout = team.spillRun?.count || 0;
+    const lastPayout = team.spillRun?.count || 0, queued = team.rainRemaining;
     const log = history?.observe(match);
-    arena.step(match, dt, undefined, history?.payout);
+    arena.step(match, dt, undefined, coins ? collect : history?.payout);
     if (solo) {
       observeStep(log, match, previousHits);
       if (autoDrop && canDrop(match, local())) doDrop(true);
@@ -273,34 +301,40 @@ export function createSession(solo = false) {
     } else spaceDrop.advance(match, local());
     if (match.sound && audio?.state === "running") {
       const count = team.spillRun?.count || 0;
-      if (count > lastPayout && audio.currentTime >= nextSpillNote) {
+      if (coins) {
+        if (team.rainRemaining < queued) coins.play(audio, "chute", .58);
+        if (collected && match.elapsed >= collectionAt) {
+          coins.play(audio, collected > 1 ? "scatter" : "spill", Math.min(1, .78 + collected * .04), collectedPan / collected);
+          collected = collectedPan = 0;
+        }
+      } else if (count > lastPayout && audio.currentTime >= nextSpillNote) {
         const pitch = Math.min(6, Math.floor(Math.log2(count)));
         note(660 * 2 ** (pitch / 8), 0, 0.085, "triangle", 0.045);
         nextSpillNote = audio.currentTime + 0.095;
       }
       const feedback = ArenaBoard.feedback(team);
-      if (feedback?.strength > 0.06) ArenaSound.play(audio, feedback);
-      if (feedback?.load > 0) ArenaSound.scrape(audio, feedback.load);
+      if (feedback?.strength > 0.06) contact(feedback.kind, feedback.strength, feedback.pan);
+      if (!coins && feedback?.load > 0) ArenaSound.scrape(audio, feedback.load);
     }
     const hit = team.impacts.at(-1);
     if (hit && hit !== previousHits) {
-      note(510 + hit.value * 19, 0, 0.12, "triangle");
+      if (coins) {
+        if (match.sound) coins.play(audio, "slot", .65, (hit.x - 228) / 240);
+      } else note(510 + hit.value * 19, 0, 0.12, "triangle");
     } else if (match.sound && audio && audio.currentTime >= nextPinNote) {
       const strike = team.flights.find((f) => f.pinHit && f.pinHit.age < dt);
       if (strike) {
-        ArenaSound.play(audio, {
-          kind: "pin",
-          strength: Math.min(1, (strike.pinHit.speed ?? 75) / 205),
-          pan: (strike.x - 228) / 240,
-        });
+        contact("pin", Math.min(1, (strike.pinHit.speed ?? 75) / 205), (strike.x - 228) / 240);
         nextPinNote = audio.currentTime + 0.055;
       }
     }
     for (const t of match.teams) {
       for (const msg of t.events)
         if (t === team) {
-          if (msg.includes("倾") && match.sound)
-            ArenaSound.play(audio, { kind: "tower", strength: 0.78, pan: 0 });
+          if (match.sound && msg.includes("倾")) {
+            if (!coins) ArenaSound.play(audio, { kind: "tower", strength: .78, pan: 0 });
+            else if (msg === "币塔倾倒") coins.play(audio, "tower");
+          }
           say(msg);
           if (msg.includes("金币雨"))
             [620, 784, 988, 1245].forEach((f, i) => note(f, i * 0.09, 0.14, "triangle"));
@@ -366,6 +400,7 @@ export function createSession(solo = false) {
       surface.targets.parentElement,
     );
     const leave = () => {
+      quietCoins();
       loop.pause();
       save();
     };
@@ -374,7 +409,7 @@ export function createSession(solo = false) {
       "visibilitychange",
       () => {
         loop.pause();
-        if (document.hidden) save();
+        if (document.hidden) leave();
       },
       options,
     );
@@ -416,6 +451,7 @@ export function createSession(solo = false) {
         }
       });
     return () => {
+      quietCoins();
       abort.abort();
       resize.disconnect();
       loop.stop();

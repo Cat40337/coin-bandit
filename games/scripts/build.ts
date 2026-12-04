@@ -60,6 +60,7 @@ async function bundle(mode: Mode) {
       write: false,
       format: "iife",
       platform: "browser",
+      loader: { ".wav": "binary" },
       target: "es2022",
       define: { "process.env.NODE_ENV": '"production"' },
       legalComments: "inline",

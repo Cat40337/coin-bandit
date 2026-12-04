@@ -1,0 +1,42 @@
+{
+  "insert1": {
+    "offset": 0.0,
+    "duration": 0.1695625
+  },
+  "insert2": {
+    "offset": 0.1795625,
+    "duration": 0.2394688
+  },
+  "pin1": {
+    "offset": 0.4290312,
+    "duration": 0.0697813
+  },
+  "pin2": {
+    "offset": 0.5088125,
+    "duration": 0.0620938
+  },
+  "touch1": {
+    "offset": 0.5809062,
+    "duration": 0.1052187
+  },
+  "touch2": {
+    "offset": 0.696125,
+    "duration": 0.195
+  },
+  "catch1": {
+    "offset": 0.901125,
+    "duration": 0.1879375
+  },
+  "catch2": {
+    "offset": 1.0990625,
+    "duration": 0.287625
+  },
+  "scatter": {
+    "offset": 1.3966875,
+    "duration": 0.45375
+  },
+  "cascade": {
+    "offset": 1.8604375,
+    "duration": 0.8353125
+  }
+}
