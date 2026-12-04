@@ -88,4 +88,7 @@ ${marqueeStyle}${wheelStyle}</style>
 export async function buildGames() {
   await Promise.all((Object.keys(modes) as Mode[]).map(bundle));
 }
-if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) await buildGames();
+if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
+  if (process.argv[2] === "--solo") await bundle("solo");
+  else await buildGames();
+}
