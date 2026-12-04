@@ -1,7 +1,7 @@
 import { Fragment, useLayoutEffect, useRef } from "react";
 import type { Session } from "./session";
 import type { Kind } from "../core/model";
-import { rules, soloRules } from "./rules";
+import { onlineSoloRules, rules, soloRules } from "./rules";
 
 const gems = [
   ["jade", "翡翠", "assets/photo/jade.webp"],
@@ -116,7 +116,7 @@ export function Drawer({ session }: { session: Session }) {
           ))}
         {panel === "rules" && (
           <>
-            {(solo ? soloRules : rules).map((line) => (
+            {(session.online ? onlineSoloRules : solo ? soloRules : rules).map((line) => (
               <p className="dialog-copy" key={line}>
                 {line}
               </p>
@@ -131,7 +131,7 @@ export function Drawer({ session }: { session: Session }) {
             )}
             {solo && (
               <>
-                <button className="secondary" onClick={session.exportHistory}>导出本机对局记录</button>
+                <button className="secondary" onClick={session.exportHistory}>{session.online ? "导出服务端对局与碰钉记录" : "导出本机对局记录"}</button>
                 {session.state.historyStorageFailed && <p className="dialog-copy" role="alert">本机存储不可用或空间已满，请在关闭页面前导出记录。</p>}
                 {session.state.historyNotice && <p className="dialog-copy" role="status">{session.state.historyNotice}</p>}
               </>

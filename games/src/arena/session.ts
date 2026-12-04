@@ -7,6 +7,8 @@ import ArenaBoard from "./board";
 import ArenaTray from "./tray";
 import ArenaBumpers from "./pins";
 import ArenaSound from "./sound";
+import type { Online } from "../solo/online";
+import type { Action, Frame } from "../solo/protocol";
 import type { CoinAudio } from "../solo/coin-audio";
 import { releaseScene } from "../platform/scene";
 import { finishWheelSpin, prizeAngle, startWheelSpin } from "../core/wheel";
@@ -19,10 +21,10 @@ export interface Screens {
   targets: HTMLCanvasElement;
   minis: HTMLCanvasElement[];
 }
-export function createSession(solo = false, coins?: CoinAudio) {
+export function createSession(solo = false, coins?: CoinAudio, online?: Online) {
   const arena = makeTeamMatch(ArenaBoard.physics, ArenaBoard.bed, Math.random, solo ? "solo" : "teams");
   const storageKey = solo ? "coin-bandit.solo-wheel.v1" : "coin-bandit.rain.v1";
-  const history = solo ? new PlayHistory(() => localStorage) : null;
+  const history = solo && !online ? new PlayHistory(() => localStorage) : null;
   let historyNotice = "";
   let matchSaveFailed = false;
   function fresh(loadout?: CardKind[]) {
@@ -66,7 +68,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
   const loop = new GameLoop(0.15);
   let autoDrop = false;
   const spaceDrop = new SpaceDrop(solo ? toggleAutoDrop : drop);
-  let match = load(),
+  let match = online?.frame.match ?? load(),
     view = 0,
     panel: Panel = "",
     ready = false;
@@ -80,6 +82,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
     renderNeeded = true,
     audio: AudioContext;
   function save() {
+    if (online) return;
     try {
       localStorage.setItem(storageKey, JSON.stringify(match));
       matchSaveFailed = false;
@@ -87,6 +90,11 @@ export function createSession(solo = false, coins?: CoinAudio) {
     history?.save();
   }
   function exportHistory() {
+    if (online) {
+      const link = document.createElement("a");
+      link.href = "/api/solo/history"; link.download = "solo-server.jsonl"; link.click();
+      return;
+    }
     const lines = history.exportLines();
     historyNotice = lines ? "已导出本机可读取的对局记录。" : "本机还没有可导出的对局记录。";
     if (lines) {
@@ -139,16 +147,64 @@ export function createSession(solo = false, coins?: CoinAudio) {
     notify();
     draw(true);
   }
+  let aimTimer: ReturnType<typeof setTimeout>, wantedAim: number | undefined;
+  let mounted = false, muted = false;
+  if (online) {
+    try { muted = localStorage.getItem("coin-bandit.solo.mute") === "1"; } catch {}
+    match.sound = !muted;
+  }
+  function receive(frame: Frame) {
+    const changed = gameShown !== frame.gameId;
+    gameShown = frame.gameId;
+    if (changed) { wantedAim = undefined; clearTimeout(aimTimer); }
+    match = frame.match;
+    match.sound = !muted;
+    autoDrop = frame.auto;
+    wheelAngle = frame.angle;
+    spinEnds = frame.spinning ? 1 : 0;
+    if (wantedAim !== undefined && !autoDrop) local().aim = wantedAim;
+    if (frame.message) { message = frame.message; eventEnds = performance.now()+1800; }
+    else if (message === "连接中，正在恢复原局…") message="";
+    if (match.sound && audio) for (const cue of frame.sounds) coins?.play(audio,cue.kind,cue.strength,cue.pan);
+    renderNeeded = true;
+    notify();
+  }
+  let gameShown = online?.frame.gameId;
+  function watch() {
+    if (online && mounted && !panel && !document.hidden)
+      online.watch(receive, () => { message = "连接中，正在恢复原局…"; eventEnds=0; notify(); });
+  }
+  async function command(action: Action, aim?: number) {
+    try {
+      const receipt = await online.send(action, aim);
+      if (!receipt.accepted && !local().wallet) say("余币用尽");
+      return true;
+    } catch { say("机台操作未确认，请重新连接原局"); return false; }
+  }
   function setAim(value: number) {
-    if (view || panel || autoDrop || match.phase === "finished") return;
+    if (view || panel || autoDrop || match.phase === "finished" || (online && !online.connected)) return;
     const player = local();
     const aim = Math.max(0, Math.min(100, value));
     if (aim === player.aim) return;
     player.aim = player.target = aim;
+    if (online) {
+      wantedAim = aim;
+      clearTimeout(aimTimer);
+      aimTimer = setTimeout(async () => {
+        await command("aim",aim);
+        if (wantedAim === aim) wantedAim = undefined;
+      },80);
+    }
     notify();
   }
   function doDrop(automatic: boolean) {
     if (!ready || view || panel || match.phase === "finished") return;
+    if (online) {
+      if (!online.connected) return;
+      unlockSound();
+      void command("drop", wantedAim ?? local().aim);
+      return;
+    }
     if (match.phase === "ready" && !arena.start(match)) {
       openPanel("hand");
       return;
@@ -172,6 +228,11 @@ export function createSession(solo = false, coins?: CoinAudio) {
 
   function toggleAutoDrop() {
     if (!solo || !ready || view || panel || match.phase === "finished") return;
+    if (online) {
+      if (!online.connected) return;
+      unlockSound(); void command(autoDrop ? "autoOff" : "autoOn", wantedAim ?? local().aim);
+      return;
+    }
     if (!autoDrop) {
       doDrop(true);
       if (match.phase !== "playing") return;
@@ -182,7 +243,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
 
   function draw(minis: boolean, alpha = 1) {
     if (!ready || !screens) return;
-    ArenaBumpers.draw(screens.targets, current(), alpha);
+    ArenaBumpers.draw(screens.targets, current(), alpha, online?.frame.racks);
     ArenaTray.draw(screens.tray, current(), { alpha });
     if (minis)
       screens.minis.forEach((canvas, index) =>
@@ -193,6 +254,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
     if (solo && (value === "hand" || value === "album")) return;
     spaceDrop.release();
     panel = value;
+    online?.sleep();
     quietCoins();
     loop.pause();
     save();
@@ -201,11 +263,17 @@ export function createSession(solo = false, coins?: CoinAudio) {
   function dismiss() {
     if (panel === "result") return;
     panel = "";
+    watch();
     loop.pause();
     renderNeeded = true;
     notify();
   }
   function restart() {
+    if (online) {
+      clearTimeout(aimTimer); wantedAim = undefined;
+      void command("restart").then(ok => { if (ok) dismiss(); });
+      return;
+    }
     quietCoins();
     history?.restart();
     historyNotice = "";
@@ -261,6 +329,10 @@ export function createSession(solo = false, coins?: CoinAudio) {
   }
   function toggleSound() {
     match.sound = !match.sound;
+    if (online) {
+      muted = !match.sound;
+      try { localStorage.setItem("coin-bandit.solo.mute", muted ? "1" : "0"); } catch {}
+    }
     if (match.sound) {
       unlockSound();
       if (coins) coins.play(audio, "insert", .6);
@@ -347,24 +419,24 @@ export function createSession(solo = false, coins?: CoinAudio) {
     const active = visible && match.phase === "playing";
     const aiming = visible && match.phase === "ready";
     let alpha = 1;
-    if (aiming) {
+    if (!online && aiming) {
       // The pin drives already run while the first player is lining up a shot.
       // Carry their visible phase into the match without starting its clock.
       for (const t of match.teams) t.pinEpoch += dt;
     }
-    if (active) {
+    if (!online && active) {
       alpha = loop.advance(dt, (seconds) => {
         if (match.phase === "playing") simulate(seconds);
       });
     }
-    if (visible && solo) advanceWheel(now);
+    if (!online && visible && solo) advanceWheel(now);
     if (visible && match.phase === "finished") openPanel("result");
-    if (renderNeeded || active) {
+    if (renderNeeded || (!online && active)) {
       const minis = renderNeeded || now - lastMini > 65;
       draw(minis, alpha);
       if (minis) lastMini = now;
       renderNeeded = false;
-    } else if (aiming) ArenaBumpers.draw(screens.targets, current());
+    } else if (!online && aiming) ArenaBumpers.draw(screens.targets, current());
     if (now - lastUI > 85) {
       if (eventEnds && now > eventEnds) {
         message = "";
@@ -373,7 +445,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
       notify();
       lastUI = now;
     }
-    if (active && now - lastSave > 2500) {
+    if (!online && active && now - lastSave > 2500) {
       save();
       lastSave = now;
     }
@@ -400,16 +472,19 @@ export function createSession(solo = false, coins?: CoinAudio) {
       surface.targets.parentElement,
     );
     const leave = () => {
+      online?.sleep();
       quietCoins();
       loop.pause();
       save();
     };
     window.addEventListener("pagehide", leave, options);
+    window.addEventListener("pageshow", watch, options);
     document.addEventListener(
       "visibilitychange",
       () => {
         loop.pause();
         if (document.hidden) leave();
+        else watch();
       },
       options,
     );
@@ -438,7 +513,8 @@ export function createSession(solo = false, coins?: CoinAudio) {
     Promise.all([ArenaTray.ready, ArenaBumpers.ready])
       .then(() => {
         if (abort.signal.aborted) return;
-        ready = true;
+        ready = true; mounted = true;
+        watch();
         notify();
         draw(true);
         if (match.phase === "finished") openPanel("result");
@@ -451,6 +527,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
         }
       });
     return () => {
+      mounted = false; clearTimeout(aimTimer); online?.sleep();
       quietCoins();
       abort.abort();
       resize.disconnect();
@@ -472,6 +549,7 @@ export function createSession(solo = false, coins?: CoinAudio) {
     mount,
     arena,
     solo,
+    online: !!online,
     getRevision: () => revision,
     subscribe(callback: () => void) {
       listeners.add(callback);
@@ -481,9 +559,10 @@ export function createSession(solo = false, coins?: CoinAudio) {
     },
     get state() {
       return {
-        match, view, panel, ready, message, autoDrop, wheelAngle,
+        match, view, panel, ready: ready && (!online || online.connected), message, autoDrop, wheelAngle,
+        tickets: online?.frame.tickets ?? 0,
         spinning: !!spinEnds, pressed: performance.now() < pressedUntil,
-        historyNotice, historyStorageFailed: solo && (matchSaveFailed || history.storageFailed),
+        historyNotice, historyStorageFailed: solo && !online && (matchSaveFailed || history.storageFailed),
       };
     },
     choose,

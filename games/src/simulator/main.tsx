@@ -32,7 +32,7 @@ function RunForm({ busy, submit }: { busy: boolean; submit: (v: RunParams) => Pr
     await submit({ engine, seed, count, aims: [...new Set(values.map(Number))], seconds });
   }}>
     <h2>新建模拟</h2>
-    <label>机台规则<select value={engine} onChange={e => setEngine(e.target.value as RunParams["engine"])}><option value="current">当前单人版</option><option value="2026-12-03-before">归档旧版</option></select></label>
+    <label>机台规则<select value={engine} onChange={e => setEngine(e.target.value as RunParams["engine"])}><option value="current">本地练习版（落袋返币）</option><option value="2026-12-03-before">归档旧版</option></select></label>
     <div className="pair-input"><label>起始种子<input type="number" min="0" max="1000000" required value={Number.isFinite(seed) ? seed : ""} onChange={e => setSeed(e.target.valueAsNumber)}/></label>
     <label>种子数<input type="number" min="1" max="100" required value={Number.isFinite(count) ? count : ""} onChange={e => setCount(e.target.valueAsNumber)}/></label></div>
     <label>固定落点（%）<input required value={aims} onChange={e => setAims(e.target.value)} aria-describedby="aim-hint"/></label><small id="aim-hint">0 为最左，100 为最右。多个落点用逗号隔开。</small>

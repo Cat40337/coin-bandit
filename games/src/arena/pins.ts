@@ -281,13 +281,14 @@ export default (() => {
     g.restore();
   }
 
-  function draw(canvas: HTMLCanvasElement, team: Team, alpha = 1) {
+  function draw(canvas: HTMLCanvasElement, team: Team, alpha = 1, racks?: typeof poses) {
     const board = ArenaBoard;
     if (!canvas || !team || !board) return;
     const layer = backing(canvas, board);
     const scene = frameScene(canvas, width, height);
     scene.sprite(layer.plate, 0, 0, width, height);
-    board.samplePinRows(team, team.time - (1 - alpha) / 60, poses);
+    if (racks) racks.forEach((rack, i) => Object.assign(poses[i], rack));
+    else board.samplePinRows(team, team.time - (1 - alpha) / 60, poses);
     for (let i = 0; i < poses.length; i++) {
       const strip = layer.strips[i % 2];
       scene.sprite(strip, poses[i].x, board.pinRows[i][0].y - 7, width, (strip.height * height) / layer.h);

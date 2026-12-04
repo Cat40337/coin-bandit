@@ -28,6 +28,12 @@ const server = createServer(async (req, res) => {
       return;
     }
     const path = decodeURIComponent(new URL(req.url, "http://localhost").pathname.slice(1)) || "index.html";
+    if (path === "solo") {
+      const url = new URL("/solo", "http://" + req.headers.host);
+      url.port = "4174";
+      res.writeHead(302, { Location: url.href }).end();
+      return;
+    }
     let file = entries.get(path);
     if (!file && path.startsWith("assets/")) {
       const target = await realpath(resolve(games, path));

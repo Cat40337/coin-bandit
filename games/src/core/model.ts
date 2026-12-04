@@ -77,6 +77,7 @@ export interface Tower extends Point {
   contactOffset?: number;
 }
 export interface Flight extends Point {
+  coinId?: number;
   prevX: number;
   prevY: number;
   vx: number;

@@ -1,6 +1,6 @@
 import { beginPath, recordPosition } from "./flight-path";
 import { nextRandom } from "../core/random";
-import { sweepBoard } from "./pin-contacts";
+import { sweepBoard, type PinControl } from "./pin-contacts";
 import { advanceFlights } from "./flight-world";
 import type { Match, Team, Piece, Tower, Flight, Landing, Payout } from "../core/model";
 import bedPhysics from "./bed";
@@ -60,6 +60,7 @@ const ArenaBoard = (() => {
     }
     return poses;
   }
+  const pinControls = new WeakMap<Team, PinControl>();
   const contactPoses = pinRows.map(() => ({ x: 0, vx: 0 }));
   const endPoses = pinRows.map(() => ({ x: 0, vx: 0 }));
   const edges = [0, 18, 23, 44, 56, 77, 82, 100].map((pct) => leftWall + (span * pct) / 100);
@@ -257,6 +258,7 @@ const ArenaBoard = (() => {
           slotTop,
           dividerRadius,
           (at, px, py) => recordPosition(f, (sample + at) / steps, px, py),
+          pinControls.get(team), sample, steps,
         );
         recordPosition(f, (sample + 1) / steps, f.x, f.y);
       });
@@ -265,6 +267,7 @@ const ArenaBoard = (() => {
         if (flight.slot === null && flight.y >= scoreY) {
           flight.slot = slots.findIndex((slot) => flight.x < slot.right);
           creditSlot(team, flight.slot);
+          pinControls.get(team)?.slot(flight.coinId, flight.slot, slots[flight.slot].score, flight.x, flight.y);
         }
         if (flight.slot !== null && flight.y > drainY) {
           landOnShelf(team, flight);
@@ -368,6 +371,7 @@ const ArenaBoard = (() => {
     thickness: engine.THICKNESS,
     feedback: bedPhysics.feedback,
     pinRows,
+    pinControls,
     pinStroke: (row: number) => pinDrives[row].stroke,
     samplePinRows,
     slots,

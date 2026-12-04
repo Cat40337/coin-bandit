@@ -6,7 +6,7 @@ frontend: games/node_modules/.bin/tsx
 games/node_modules/.bin/tsx:
 	npm --prefix games ci
 
-server:
+server: games/node_modules/.bin/tsx
 	cd server && go run ./cmd/coinbandit
 
 backend: server

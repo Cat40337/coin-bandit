@@ -5,11 +5,14 @@ import ArenaBoard from "./board";
 import { Drawer } from "./Drawer";
 import type { CoinAudio } from "../solo/coin-audio";
 
-export function Cabinet({ wheel: Wheel, coinAudio }: {
+import type { Online } from "../solo/online";
+
+export function Cabinet({ wheel: Wheel, coinAudio, online }: {
+  online?: Online;
   wheel?: ComponentType<{ session: Session }>;
   coinAudio?: () => CoinAudio;
 }) {
-  const [session] = useState(() => createSession(!!Wheel, coinAudio?.()));
+  const [session] = useState(() => createSession(!!Wheel, coinAudio?.(), online));
   const { arena, solo } = session;
   useSyncExternalStore(session.subscribe, session.getRevision);
   const { match, view, ready, message, pressed, autoDrop } = session.state;
@@ -161,7 +164,7 @@ export function Cabinet({ wheel: Wheel, coinAudio }: {
               min="0"
               max="100"
               value={player.aim}
-              disabled={!!view || autoDrop || match.phase === "finished"}
+              disabled={!!view || autoDrop || match.phase === "finished" || (!!online && !ready)}
               onChange={(e) => session.setAim(e.currentTarget.valueAsNumber)}
               aria-label="落点位置"
             />
@@ -171,7 +174,8 @@ export function Cabinet({ wheel: Wheel, coinAudio }: {
               <img src="assets/photo/coin.webp" alt="余币" />
               <b id="wallet">{local.wallet}</b>
             </strong>
-            <small id="cost">{view ? "观战中" : match.phase === "ready" ? "投币开局" : autoDrop && !local.wallet ? "等待回币" : "每次 1 枚"}</small>
+            {online && <small>奖票 <b>{session.state.tickets}</b> 张</small>}
+            <small id="cost">{view ? "观战中" : match.phase === "ready" ? "投币开局" : online && !local.wallet ? "余币用尽" : autoDrop && !local.wallet ? "等待回币" : "每次 1 枚"}</small>
           </div>
           <button
             id="drop"

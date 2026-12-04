@@ -1,0 +1,5 @@
+{
+  "version": "standard-v1",
+  "defaults": { "rebound": 0.42, "softRebound": 0.06, "friction": 0.18 },
+  "pins": {}
+}

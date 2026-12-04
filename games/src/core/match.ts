@@ -10,6 +10,7 @@ export function canDrop(match: Match, player: Player) {
 
 export default function makeTeamMatch(
   physics: MachinePhysics, makeBoard: () => Piece[], rng = Math.random, mode: "teams" | "solo" = "teams",
+  creditExit?: (team: Team, piece: Piece) => void,
 ) {
   const solo = mode === "solo";
   const dropInterval = solo ? soloDropIntervalSeconds : dropIntervalSeconds;
@@ -199,7 +200,8 @@ export default function makeTeamMatch(
       const scoreBefore = team.score;
       if (team.spillRun && match.elapsed - team.spillRun.at > spillWindow + 1e-7) delete team.spillRun;
       physics.step(team, dt, t === viewedIndex ? landing : noop, (p) => {
-        payout(team, p);
+        if (creditExit) creditExit(team, p);
+        else payout(team, p);
         if (p.kind === "coin") {
           const run = team.spillRun || (team.spillRun = { count: 0, at: match.elapsed });
           run.count += p.stack;

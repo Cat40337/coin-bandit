@@ -12,6 +12,18 @@ type Hit = {
   row: number;
   peg?: Peg;
 };
+export interface PinMaterial { rebound: number; softRebound: number; friction: number }
+export interface PinImpact {
+  row: number; column: number; coinId: number; fraction: number;
+  x: number; y: number; pegX: number; pegY: number; pegVx: number; nx: number; ny: number;
+  incoming: number[]; outgoing: number[]; normalImpulse: number; tangentImpulse: number;
+  restitution: number; friction: number;
+}
+export interface PinControl {
+  material(row: number, column: number): PinMaterial;
+  impact(hit: PinImpact): void;
+  slot(coinId: number, slot: number, score: number, x: number, y: number): void;
+}
 const skin = 0.0001;
 
 /** Sweep the coin rim relative to the moving racks. Matter supplies the free endpoint
@@ -28,6 +40,8 @@ export function sweepBoard(
   finY: number,
   finRadius: number,
   contact?: (fraction: number, x: number, y: number) => void,
+  control?: PinControl,
+  substep = 0, steps = 1,
 ) {
   let dx = f.x - startX,
     dy = f.y - startY,
@@ -124,14 +138,25 @@ export function sweepBoard(
     remaining *= 1 - at;
     const approach = (f.vx - vx) * nx + f.vy * ny;
     if (approach < 0) {
-      const impulse = -approach * (wall ? 1.55 : approach < -32 ? 1.42 : 1.06);
+      const column = control && peg ? rows[row].indexOf(peg) : -1;
+      const material = column >= 0 ? control.material(row, column) : undefined;
+      const incoming = material && [f.vx, f.vy, f.spin];
+      const restitution = wall ? .55 : approach < -32 ? material?.rebound ?? .42 : material?.softRebound ?? .06;
+      const coefficient = wall ? 0 : material?.friction ?? .18;
+      const impulse = -approach * (1 + restitution);
       const slip = -ny * (f.vx - vx) + nx * f.vy - f.spin * radius;
-      const friction = wall ? 0 : Math.max(-0.18 * impulse, Math.min(0.18 * impulse, -slip / 3));
+      const friction = Math.max(-coefficient * impulse, Math.min(coefficient * impulse, -slip / 3));
       f.vx += nx * impulse - ny * friction;
       f.vy += ny * impulse + nx * friction;
       const spinChange = -(2 * friction) / radius;
       f.spin += spinChange;
       f.angle += spinChange * remaining;
+      if (material) control.impact({
+        row, column, coinId: f.coinId, fraction: (substep + 1 - remaining / dt) / steps, x, y,
+        pegX: peg.x + poses[row].x + vx * (dt - remaining), pegY: peg.y, pegVx: vx, nx, ny,
+        incoming, outgoing: [f.vx, f.vy, f.spin], normalImpulse: impulse, tangentImpulse: friction,
+        restitution, friction: coefficient,
+      });
       if (peg && approach < -32)
         f.pinHit = {
           x: x - nx * radius,
