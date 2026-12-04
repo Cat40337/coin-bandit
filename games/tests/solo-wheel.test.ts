@@ -17,6 +17,30 @@ function start() {
   return match;
 }
 
+test("the solo opening moves existing coins forward, conserves the stock and stays supported at rest", () => {
+  const arena = makeTeamMatch(board.physics, board.bed, () => 0.5, "solo");
+  const match = arena.create(), [team] = match.teams;
+  const coins = (pieces: Team["pieces"], minY = 0) => pieces.reduce(
+    (count, piece) => count + (piece.kind === "coin" && piece.y >= minY ? piece.stack : 0), 0,
+  );
+  const gems = (pieces: Team["pieces"]) => pieces.filter(p => p.kind !== "coin");
+  const original = board.bed();
+  board.prepare(match, 0);
+  assert.equal(coins(team.pieces), 308);
+  assert.equal(coins(team.pieces), coins(original));
+  assert.deepEqual(gems(team.pieces), gems(original));
+  assert(coins(team.pieces, arenaDeck.RAMP_START) > coins(original, arenaDeck.RAMP_START));
+  arena.start(match);
+  for (let i = 0; i < 360; i++) arena.step(match, 1 / 60);
+  assert.equal(team.players[0].wallet, 100);
+  assert.equal(coins(team.pieces), 308);
+  const saved = JSON.parse(JSON.stringify(team));
+  saved.bedVersion = 3;
+  const layout = structuredClone(saved.pieces);
+  board.resume(saved);
+  assert.deepEqual(saved.pieces, layout);
+});
+
 test("solo starts without cards and keeps the outlet stationary throughout a pusher cycle", () => {
   const match = start(), [team] = match.teams;
   assert.equal(match.teams.length, 1);
@@ -86,7 +110,7 @@ test("solo play, payouts and saved progress continue past three minutes", () => 
   assert(solo.valid(JSON.parse(JSON.stringify(match))));
 });
 
-test("solo starts with loose coins and earns spins at 200 but only orders a tower on each thousand", () => {
+test("solo earns spins every 200 points and towers at 1000, 3000 and 5000", () => {
   const match = start(), [team] = match.teams;
   assert.equal(team.towers.length, 0);
   assert.equal(board.towerStatus(team).rear, "下塔差 1000 分");
@@ -106,11 +130,42 @@ test("solo starts with loose coins and earns spins at 200 but only orders a towe
   assert.equal(team.towers.length, 1);
   assert.equal(team.towers[0].phase, "build");
   assert.equal(team.towers[0].targetLayers, 20);
-  team.score = 1975;
-  atMouth(team, 5);
-  solo.step(match, 1 / 60);
-  assert.equal(team.pendingTowers, 1);
+  for (const [milestone, pending] of [[2000, 0], [3000, 1], [4000, 1], [5000, 2]]) {
+    team.score = milestone - 25;
+    atMouth(team, 5);
+    solo.step(match, 1 / 60);
+    assert.equal(team.score, milestone);
+    assert.equal(team.pendingTowers, pending);
+    assert.equal(availableSpins(match), milestone / 200);
+    for (let i = 0; i < 60; i++) solo.step(match, 1 / 60);
+  }
   assert(solo.valid(JSON.parse(JSON.stringify(match))));
+});
+
+test("solo resumes previously earned thousand-point orders and shows the next milestone", () => {
+  const match = start(), [team] = match.teams;
+  team.bedVersion = 3;
+  team.score = 2000;
+  team.pendingTowers = 2;
+  const saved = JSON.parse(JSON.stringify(match));
+  assert(solo.valid(saved));
+  const home = saved.teams[0];
+  board.resume(home);
+  assert.equal(home.pendingTowers, 2);
+  solo.step(saved, 1 / 60);
+  assert.equal(home.towers.length + home.pendingTowers, 2);
+  home.towers = [];
+  home.pendingTowers = 0;
+  assert.equal(board.towerStatus(home).rear, "下塔差 1000 分");
+  home.score = 2999;
+  atMouth(home, 0);
+  solo.step(saved, 1 / 60);
+  assert.equal(home.towers.length + home.pendingTowers, 1);
+  board.resume(home);
+  solo.step(saved, 1 / 60);
+  assert.equal(home.towers.length + home.pendingTowers, 1);
+  home.towers = [];
+  assert.equal(board.towerStatus(home).rear, "下塔差 2000 分");
 });
 
 test("crossing 100 in any solo slot scores once and puts only the played coin on the shelf", () => {

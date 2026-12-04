@@ -129,6 +129,13 @@ export function Drawer({ session }: { session: Session }) {
                 重新开局
               </button>
             )}
+            {solo && (
+              <>
+                <button className="secondary" onClick={session.exportHistory}>导出本机对局记录</button>
+                {session.state.historyStorageFailed && <p className="dialog-copy" role="alert">本机存储不可用或空间已满，请在关闭页面前导出记录。</p>}
+                {session.state.historyNotice && <p className="dialog-copy" role="status">{session.state.historyNotice}</p>}
+              </>
+            )}
             {!document.documentElement.hasAttribute("data-portable") && (
               <a className="classic-link" href="classic.html">
                 经典机台

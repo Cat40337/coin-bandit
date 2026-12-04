@@ -9,6 +9,8 @@ import ArenaBumpers from "./pins";
 import ArenaSound from "./sound";
 import { releaseScene } from "../platform/scene";
 import { finishWheelSpin, prizeAngle, startWheelSpin } from "../core/wheel";
+import { PlayHistory } from "../solo/history";
+import { observeDrop, observeStep, sampleMinute } from "../solo/observations";
 
 export type Panel = "" | "hand" | "album" | "rules" | "result";
 export interface Screens {
@@ -19,6 +21,9 @@ export interface Screens {
 export function createSession(solo = false) {
   const arena = makeTeamMatch(ArenaBoard.physics, ArenaBoard.bed, Math.random, solo ? "solo" : "teams");
   const storageKey = solo ? "coin-bandit.solo-wheel.v1" : "coin-bandit.rain.v1";
+  const history = solo ? new PlayHistory(() => localStorage) : null;
+  let historyNotice = "";
+  let matchSaveFailed = false;
   function fresh(loadout?: CardKind[]) {
     return ArenaBoard.prepare(arena.create(loadout));
   }
@@ -33,7 +38,10 @@ export function createSession(solo = false) {
             [t.rainRemaining, t.rainDelay, t.rainCount, t.charge, t.seed].every(Number.isFinite),
         )
       ) {
-        if (saved.phase === "ready" && saved.teams.some((t) => t.bedVersion !== 3 || (solo && !t.cabinetMode))) {
+        if (
+          saved.phase === "ready" &&
+          saved.teams.some((t) => t.bedVersion !== ArenaBoard.openingVersion(solo) || (solo && !t.cabinetMode))
+        ) {
           for (const team of saved.teams) team.pieces = ArenaBoard.bed();
           return ArenaBoard.prepare(saved);
         }
@@ -73,7 +81,22 @@ export function createSession(solo = false) {
   function save() {
     try {
       localStorage.setItem(storageKey, JSON.stringify(match));
-    } catch {}
+      matchSaveFailed = false;
+    } catch { matchSaveFailed = true; }
+    history?.save();
+  }
+  function exportHistory() {
+    const lines = history.exportLines();
+    historyNotice = lines ? "已导出本机可读取的对局记录。" : "本机还没有可导出的对局记录。";
+    if (lines) {
+      const url = URL.createObjectURL(new Blob([lines], { type: "application/x-ndjson" }));
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = "coinbandit-solo-" + new Date().toISOString().replace(/:/g, "-") + ".jsonl";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+    notify();
   }
   const local = () => match.teams[0].players[0];
   const current = () => match.teams[view];
@@ -122,14 +145,16 @@ export function createSession(solo = false) {
     player.aim = player.target = aim;
     notify();
   }
-  function drop() {
+  function doDrop(automatic: boolean) {
     if (!ready || view || panel || match.phase === "finished") return;
     if (match.phase === "ready" && !arena.start(match)) {
       openPanel("hand");
       return;
     }
     unlockSound();
+    const log = history?.observe(match);
     if (arena.drop(match, match.teams[0], local())) {
+      if (log) observeDrop(log, match, automatic);
       note(440, 0, 0.045, "triangle");
       note(690, 0.03, 0.07);
       renderNeeded = true;
@@ -137,11 +162,12 @@ export function createSession(solo = false) {
       notify();
     } else if (!local().wallet) say("等待推台落币补充余币");
   }
+  function drop() { doDrop(false); }
 
   function toggleAutoDrop() {
     if (!solo || !ready || view || panel || match.phase === "finished") return;
     if (!autoDrop) {
-      drop();
+      doDrop(true);
       if (match.phase !== "playing") return;
     }
     autoDrop = !autoDrop;
@@ -173,6 +199,8 @@ export function createSession(solo = false) {
     notify();
   }
   function restart() {
+    history?.restart();
+    historyNotice = "";
     const sound = match.sound;
     match = fresh(match.loadout.length === 2 ? match.loadout : undefined);
     match.sound = sound;
@@ -205,6 +233,7 @@ export function createSession(solo = false) {
     if (spinEnds) {
       if (now < spinEnds) return;
       const prize = finishWheelSpin(match);
+      if (prize !== null) history?.prize(match, prize);
       spinEnds = 0;
       nextSpinAt = now + 700;
       save();
@@ -235,9 +264,12 @@ export function createSession(solo = false) {
     const team = current(),
       previousHits = team.impacts.at(-1);
     const lastPayout = team.spillRun?.count || 0;
-    arena.step(match, dt);
+    const log = history?.observe(match);
+    arena.step(match, dt, undefined, history?.payout);
     if (solo) {
-      if (autoDrop && canDrop(match, local())) drop();
+      observeStep(log, match, previousHits);
+      if (autoDrop && canDrop(match, local())) doDrop(true);
+      sampleMinute(log);
     } else spaceDrop.advance(match, local());
     if (match.sound && audio?.state === "running") {
       const count = team.spillRun?.count || 0;
@@ -412,12 +444,17 @@ export function createSession(solo = false) {
       };
     },
     get state() {
-      return { match, view, panel, ready, message, autoDrop, wheelAngle, spinning: !!spinEnds, pressed: performance.now() < pressedUntil };
+      return {
+        match, view, panel, ready, message, autoDrop, wheelAngle,
+        spinning: !!spinEnds, pressed: performance.now() < pressedUntil,
+        historyNotice, historyStorageFailed: solo && (matchSaveFailed || history.storageFailed),
+      };
     },
     choose,
     setAim,
     drop,
     toggleAutoDrop,
+    exportHistory,
     openPanel,
     dismiss,
     restart,

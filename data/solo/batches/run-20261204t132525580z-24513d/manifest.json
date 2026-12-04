@@ -1,0 +1,15 @@
+{
+  "schema": 1,
+  "source": "simulation",
+  "ruleset": "solo-front14-towers1000-2000-v1",
+  "engine": "e4eb11c748cc3a96980f35931b6c65f5db5b5809ef52707e2b7002b8776c079a",
+  "node": "v26.9.0",
+  "strategy": "fixed-aim-auto",
+  "tickHz": 60,
+  "seconds": 120,
+  "firstSeed": 14,
+  "lastSeed": 14,
+  "aims": [
+    50
+  ]
+}

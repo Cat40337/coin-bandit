@@ -5,7 +5,7 @@ import { advanceFlights } from "./flight-world";
 import type { Match, Team, Piece, Tower, Flight, Landing, Payout } from "../core/model";
 import bedPhysics from "./bed";
 import towerPhysics from "./towers";
-import { towerRules } from "../core/tower-rules";
+import { legacyEarnedTowers, nextTowerScore, towerRules } from "../core/tower-rules";
 const ArenaBoard = (() => {
   const clamp = (v: number, a: number, b: number) => Math.max(a, Math.min(b, v));
   const LIP = 422;
@@ -121,8 +121,8 @@ const ArenaBoard = (() => {
   function resume(team: Team) {
     if (team.fixedOutlet && !team.cabinetMode) {
       // Keep towers already in motion. Reconcile outstanding orders from the old 200-point machine.
-      const started = Math.floor(team.score / towerRules.teams.scoreInterval) - (team.pendingTowers ?? 0);
-      team.pendingTowers = Math.max(0, Math.floor(team.score / towerRules.solo.scoreInterval) - started);
+      const started = legacyEarnedTowers(team.score, "teams") - (team.pendingTowers ?? 0);
+      team.pendingTowers = Math.max(0, legacyEarnedTowers(team.score, "solo") - started);
       team.cabinetMode = "solo";
     }
     // Old solo saves share one hopper queue for already-awarded rain and wheel prizes.
@@ -342,8 +342,8 @@ const ArenaBoard = (() => {
             ? "前塔临边"
             : "距口 " + distance.toFixed(1) + " 币宽";
     }
-    const interval = towerRules[team.cabinetMode ?? "teams"].scoreInterval;
-    let back = team.pendingTowers ? "造塔排队中" : "下塔差 " + (interval - team.score % interval) + " 分";
+    const next = nextTowerScore(team.score, team.cabinetMode ?? "teams");
+    let back = team.pendingTowers ? "造塔排队中" : "下塔差 " + (next - team.score) + " 分";
     if (rear?.phase === "build")
       back = rear.deckLift && (rear.lid ?? 0) < 1 ? "升降口开启" : "叠塔 " + rear.layers + "/" + towerPhysics.targetLayers(rear) + " 层";
     if (rear?.phase === "rise") back = "币塔旋升";
@@ -381,6 +381,7 @@ const ArenaBoard = (() => {
     bed,
     physics,
     prepare,
+    openingVersion: bedPhysics.openingVersion,
     towerStatus,
     RAIN_OUTLET,
     REWARD,

@@ -1,0 +1,19 @@
+{
+  "schema": 1,
+  "source": "simulation",
+  "ruleset": "solo-original-towers1000-v1",
+  "engine": "6510e9039f7d030ee0fab26f37f9b2949ddaf5ac7d3a0347ab18f3d15bc4ff41",
+  "node": "v26.9.0",
+  "strategy": "fixed-aim-auto",
+  "tickHz": 60,
+  "seconds": 600,
+  "firstSeed": 4,
+  "lastSeed": 13,
+  "aims": [
+    0,
+    20,
+    50,
+    80,
+    100
+  ]
+}

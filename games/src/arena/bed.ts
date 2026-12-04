@@ -72,8 +72,25 @@ const ArenaBed = (() => {
     return pieces;
   }
 
+  const openingVersion = (solo: boolean) => solo ? 4 : 3;
+
   function prepare(team: Team) {
-    team.bedVersion = 3;
+    const solo = team.cabinetMode === "solo";
+    team.bedVersion = openingVersion(solo);
+    if (solo) {
+      const front = team.pieces.filter(p => p.kind === "coin" && p.y >= engine.FRONT - radius && !p.upper);
+      // Move spare upper layers, leaving their base coins in the contact chain.
+      const donors = team.pieces.filter(p => p.kind === "coin" && p.stack > 1 && p.y < engine.RAMP_START);
+      for (const [i, base] of front.entries()) {
+        const donor = donors[i];
+        if (!donor) break;
+        donor.stack--;
+        const tone = donor.layers?.pop()?.tone ?? donor.tone;
+        base.layers ??= Array(base.stack - 1).fill(null);
+        base.layers.push({ x: 0, y: 2, tone });
+        base.stack++;
+      }
+    }
     // Give the opening tower its actual space in the packed array.
     const front = team.towers[0];
     if (!front) return;
@@ -455,6 +472,7 @@ const ArenaBed = (() => {
     prepare,
     resume,
     createPieces,
+    openingVersion,
     towerDeckHeight,
     feedback: (team: Team) => feedbackByTeam.get(team),
     previousPose: pose,

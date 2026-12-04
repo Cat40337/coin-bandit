@@ -1,6 +1,6 @@
 import type { CardKind, Match, Team, Player, Piece, MachinePhysics, Landing, Payout } from "../core/model";
 import { validWheel } from "./wheel";
-import { towerRules } from "./tower-rules";
+import { earnedTowers, legacyEarnedTowers } from "./tower-rules";
 
 export const dropIntervalSeconds = 0.7;
 export const soloDropIntervalSeconds = 0.5;
@@ -14,7 +14,6 @@ export default function makeTeamMatch(
   const solo = mode === "solo";
   const dropInterval = solo ? soloDropIntervalSeconds : dropIntervalSeconds;
   const duration = solo ? Infinity : 180;
-  const towerInterval = towerRules[mode].scoreInterval;
   const spillWindow = 1;
   const teamNames = solo ? ["单人机台"] : ["青柚队", "赤焰队", "紫晶队"];
   const names = ["栗子", "阿松", "花尾", "石榴", "小麦", "灰耳", "青豆", "榛果", "圆尾"];
@@ -211,7 +210,7 @@ export default function makeTeamMatch(
       });
       if (team.score !== scoreBefore) {
         // Use the crossed thresholds so an older save resumes at its next milestone.
-        const earned = Math.floor(team.score / towerInterval) - Math.floor(scoreBefore / towerInterval);
+        const earned = earnedTowers(team.score, mode) - earnedTowers(scoreBefore, mode);
         team.pendingTowers = (team.pendingTowers || 0) + earned;
         onScore(t, team.score);
       }
@@ -262,7 +261,8 @@ export default function makeTeamMatch(
         (team.pendingTowers === undefined ||
           (Number.isSafeInteger(team.pendingTowers) &&
             team.pendingTowers >= 0 &&
-            team.pendingTowers <= Math.floor(team.score / towerRules[team.cabinetMode ?? "teams"].scoreInterval))) &&
+            // Older solo saves could already have an order for every 1,000 points.
+            team.pendingTowers <= legacyEarnedTowers(team.score, team.cabinetMode ?? "teams"))) &&
         team.found.every((k) => ["jade", "ruby", "crystal"].includes(k)) &&
         number(team.gateRemaining) &&
         number(team.gateBlend) &&

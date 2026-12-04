@@ -1,0 +1,9 @@
+{
+  "engine": "current",
+  "seed": 200,
+  "count": 1,
+  "seconds": 120,
+  "aims": [
+    50
+  ]
+}
