@@ -36,9 +36,13 @@ function transition(from: Frame, to: Frame) {
     }
     return pose;
   }
-  function objects<T extends object>(a: T[], b: T[], id: keyof T, keys: (keyof T)[]) {
+  function objects<T extends object>(a: T[], b: T[], id: keyof T, keys: (keyof T)[], phase?: keyof T) {
     const targets = new Map(b.map(item => [item[id], item]));
-    return a.map(item => item[id] === undefined ? item : blend(item, targets.get(item[id]), keys));
+    return a.map(item => {
+      const next = item[id] === undefined ? undefined : targets.get(item[id]);
+      // The build and rise clocks have different origins.
+      return phase && next && item[phase] !== next[phase] ? item : blend(item, next, keys);
+    });
   }
   const a = from.match.teams[0], b = to.match.teams[0];
   const team = blend({ ...a }, b, ["time", "gateBlend", "pinEpoch"]);
@@ -64,7 +68,7 @@ function transition(from: Frame, to: Frame) {
     pieces: objects(a.pieces, b.pieces, "viewId", ["x", "y", "air", "tilt", "bearingZ", "buried", "driveAngle"]),
     flights,
     discharged: objects(a.discharged ?? [], b.discharged ?? [], "viewId", ["x", "y", "z", "age"]),
-    towers: objects(a.towers, b.towers, "viewId", ["x", "y", "progress", "tipping", "pitch", "offset", "lid"]),
+    towers: objects(a.towers, b.towers, "viewId", ["x", "y", "progress", "tipping", "pitch", "offset", "lid"], "phase"),
   });
   const view = { team, racks: from.racks.map((rack, i) => blend(rack, to.racks[i], ["x", "vx"])) };
   return (u: number) => {

@@ -159,6 +159,12 @@ const ArenaTowers = (() => {
     return shape;
   }
 
+  function feederExtension(t: Tower) {
+    if (t.phase === "build") return ease(clamp(t.lid ?? 0, 0, 1));
+    if (t.phase === "rise") return 1 - ease(clamp(t.progress / seatPause, 0, 1));
+    return 0;
+  }
+
   // The delivery shoe follows the rising work surface. A coin leaves the
   // mouth at full size and reaches its own seat precisely at the landing tick.
   function feeder(t: Pick<Tower, "x" | "y"> & Partial<Tower>, time?: number) {
@@ -168,7 +174,7 @@ const ArenaTowers = (() => {
   }
   function incoming(t: Tower) {
     const flights: { x: number; y: number; z: number; tilt: number; index: number; slot: number }[] = [];
-    if (t.phase !== "build" || t.placed === undefined || t.lid < 1) return flights;
+    if (t.phase !== "build" || t.placed === undefined || (t.lid ?? 0) < 1) return flights;
     for (let serial = t.placed; serial < capacity(t); serial++) {
       const u = (t.progress - launchTime(serial)) / flightTime;
       if (u < 0) break;
@@ -505,6 +511,7 @@ const ArenaTowers = (() => {
     geometry,
     incoming,
     feeder,
+    feederExtension,
     pistonZ,
     lift,
     advance,

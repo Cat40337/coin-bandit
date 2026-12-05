@@ -870,23 +870,24 @@ export default (() => {
     ctx.fillRect(-2 * rx - gap, -ry, 2 * rx, 2 * ry);
     ctx.fillRect(gap + 1, -ry, 2 * rx, 2 * ry);
     ctx.restore();
-    ctx.save();
-    ctx.translate(tableX(0, y), 0);
-    ctx.scale(tableScale(y), 1);
-    drawFeeder(ctx, camera, tower || ArenaTowers.lift);
-    ctx.restore();
+    if (tower) drawFeeder(ctx, camera, tower);
   }
 
-  function drawFeeder(
-    ctx: CanvasRenderingContext2D,
-    camera: Camera,
-    tower: Pick<Tower, "x" | "y"> & Partial<Tower>,
-  ) {
+  function drawFeeder(ctx: CanvasRenderingContext2D, camera: Camera, tower: Tower) {
+    const extension = ArenaTowers.feederExtension(tower);
+    if (extension === 0) return;
     const mouth = ArenaTowers.feeder(tower);
     const x = mouth.x,
       foot = camera.y(mouth.y),
-      head = foot - mouth.z * zScale(camera);
+      raised = foot - mouth.z * zScale(camera),
+      parked = foot + 10, // The back edge of the shoe sits 9 px above its mouth.
+      head = parked + (raised - parked) * extension;
     ctx.save();
+    ctx.translate(tableX(0, tower.y), 0);
+    ctx.scale(tableScale(tower.y), 1);
+    ctx.beginPath();
+    ctx.rect(x - 16, raised - 10, 39, foot - raised + 10);
+    ctx.clip();
     ctx.fillStyle = "#483e36";
     ctx.fillRect(x + 10, head - 2, 7, foot - head + 3);
     ctx.fillStyle = "#b9aea0";

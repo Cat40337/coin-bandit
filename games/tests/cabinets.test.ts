@@ -116,6 +116,7 @@ test("an older empty lift with no lid position opens before dispatching a coin",
   delete lift.lid;
   t.towers = [lift];
   towers.resume(t);
+  assert.equal(towers.incoming(lift).length, 0);
   towers.advance(t, 0.24);
   assert.equal(lift.lid, 0.5);
   assert.equal(lift.progress, 0);

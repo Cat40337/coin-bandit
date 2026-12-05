@@ -14,6 +14,36 @@ const tick = (team: Team, n = 1) => {
   for (let i = 0; i < n; i++) towers.advance(team, 1 / 120);
 };
 
+test("the solo feeder extends before launch and retracts between the last landing and the piston stroke", () => {
+  const tower = towers.newLift(0, 20);
+  assert.equal(towers.feederExtension(tower), 0);
+  towers.advanceLift(tower, 0.24);
+  assert.equal(towers.feederExtension(tower), 0.5);
+  assert.equal(towers.incoming(tower).length, 0);
+  towers.advanceLift(tower, 0.24);
+  const [first] = towers.incoming(tower);
+  assert.deepEqual({ x: first.x, y: first.y, z: first.z }, towers.feeder(tower));
+  while (tower.phase === "build") {
+    assert.equal(towers.feederExtension(tower), 1);
+    towers.advanceLift(tower, 1 / 60);
+  }
+  assert.equal(tower.placed, 120);
+  assert.equal(towers.incoming(tower).length, 0);
+  const resting = towers.pistonZ(tower);
+  towers.advanceLift(tower, 0.1);
+  const extension = towers.feederExtension(tower);
+  assert(extension > 0 && extension < 1);
+  assert.equal(towers.pistonZ(tower), resting);
+  const restored = scene(JSON.parse(JSON.stringify(tower)));
+  towers.resume(restored);
+  assert.equal(towers.feederExtension(restored.towers[0]), extension);
+  while (tower.phase === "rise") {
+    if (towers.pistonZ(tower) > resting) assert.equal(towers.feederExtension(tower), 0);
+    towers.advanceLift(tower, 1 / 60);
+  }
+  assert.equal(towers.feederExtension(tower), 0);
+});
+
 test("each delivered coin reaches its own seat before the layer counts; the full tower rises through one turn", () => {
   const t = towers.newLift(),
     team = scene(t);

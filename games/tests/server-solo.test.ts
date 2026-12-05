@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { Store } from "../../server/solo/store.mts";
 import { Machine, newGame } from "../../server/solo/machine.mts";
 import board from "../src/arena/board";
+import towers from "../src/arena/towers";
 import type { PinImpact } from "../src/arena/pin-contacts";
 import { DisplayStream } from "../../server/solo/display.mts";
 import { BoardPlayback, DisplayReader } from "../src/solo/playback";
@@ -129,4 +130,22 @@ test("playback draws intermediate positions through the server impact and snaps 
   const fresh = new Machine(newGame()).frame();
   playback.push(fresh, 2010);
   assert.equal(playback.sample(2010).team.flights.length, 0);
+});
+
+test("playback keeps the last delivery in place across the reset of the tower clock", () => {
+  const m = new Machine(newGame()), playback = new BoardPlayback();
+  const tower = towers.newLift(19, 20);
+  while (tower.placed < 119) towers.advanceLift(tower, 1 / 60);
+  tower.viewId = 1;
+  m.state.match.teams[0].towers = [tower];
+  const before = structuredClone(m.frame());
+  while (tower.phase === "build") towers.advanceLift(tower, 1 / 60);
+  const after = structuredClone(m.frame());
+  after.tick = before.tick + 4;
+  playback.push(before, 0);
+  playback.push(after, 66);
+  const sampled = playback.sample(110).team.towers[0];
+  assert.equal(sampled.phase, "build");
+  assert.equal(sampled.progress, before.match.teams[0].towers[0].progress);
+  assert.deepEqual(playback.sample(220).team.towers[0], after.match.teams[0].towers[0]);
 });

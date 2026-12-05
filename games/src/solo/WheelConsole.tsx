@@ -1,34 +1,51 @@
-import type { CSSProperties } from "react";
+import { useEffect, useRef, type CSSProperties } from "react";
 import type { Session } from "../arena/session";
 import { availableSpins, spinInterval, wheelPrizes } from "../core/wheel";
 
-const colors = ["#ff569c", "#ffab48", "#c3f75c", "#45f6d2", "#65baff", "#cc87ff"];
-const lampCount = 36;
-const dialLamps = Array.from({ length: lampCount }, (_, i) => {
-  const angle = i * 2 * Math.PI / lampCount;
-  return <i key={i} style={{
-    left: `${50 + 46.8 * Math.sin(angle)}%`,
-    top: `${50 - 46.8 * Math.cos(angle)}%`,
-    "--lamp": colors[Math.floor(i * colors.length / lampCount)],
-    "--phase": i / lampCount - 1,
-  } as CSSProperties} />;
-});
-
 function Wing({ right = false }: { right?: boolean }) {
-  return <div className={right ? "wheel-wing right" : "wheel-wing"} aria-hidden="true"><i /><i /><i /></div>;
+  return <div className={right ? "wheel-wing right" : "wheel-wing"} aria-hidden="true"><i /></div>;
 }
 
 export function WheelConsole({ session }: { session: Session }) {
-  const { match, spinning, wheelAngle } = session.state;
+  const { match, spinning, wheelAngle, panel } = session.state;
+  const consoleRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const element = consoleRef.current;
+    let inView = true;
+    const sync = () => { element.toggleAttribute("data-hidden", !inView || document.hidden); };
+    const observer = new IntersectionObserver(([entry]) => {
+      inView = entry.isIntersecting;
+      sync();
+    });
+    observer.observe(element);
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", sync);
+    };
+  }, []);
   const spins = availableSpins(match);
-  const remaining = spinInterval - match.teams[0].score % spinInterval;
+  const team = match.teams[0];
+  const remaining = spinInterval - team.score % spinInterval;
   const prize = match.wheel.lastPrize;
+  const winner = spinning || prize === null ? -1 : wheelPrizes.findIndex(value => value === prize);
   return (
-    <section className="wheel-console" aria-labelledby="wheel-title" data-spinning={spinning}>
+    <section
+      className="wheel-console"
+      ref={consoleRef}
+      aria-labelledby="wheel-title"
+      data-spinning={spinning}
+      data-paying={team.rainRemaining > 0 || team.chute.length > 0}
+      data-covered={!!panel}
+    >
       <div className="wheel-stage">
         <Wing />
         <div className="wheel-rim" role="img" aria-label={`六个奖格，分别为 ${wheelPrizes.join("、")} 枚金币`}>
-          <div className="wheel-disc" style={{ transform: `rotate(${wheelAngle}deg)` }}>
+          <div className="wheel-disc" data-winner={winner >= 0} style={{
+            transform: `rotate(${wheelAngle}deg)`,
+            "--winner-start": `${(winner - 0.5) * 360 / wheelPrizes.length}deg`,
+          } as CSSProperties}>
             {wheelPrizes.map((value, index) => {
               const angle = index * 2 * Math.PI / wheelPrizes.length;
               return <b key={value} aria-hidden="true" data-winning={!spinning && value === prize} style={{
@@ -38,7 +55,7 @@ export function WheelConsole({ session }: { session: Session }) {
               }}>{value}</b>;
             })}
           </div>
-          <div className="wheel-lamps" aria-hidden="true">{dialLamps}</div>
+          <div className="wheel-lamps" aria-hidden="true" />
           <div className="wheel-hub"><img src="assets/photo/coin.webp" alt="" /></div>
         </div>
         <Wing right />
@@ -52,6 +69,9 @@ export function WheelConsole({ session }: { session: Session }) {
           <strong>每 {spinInterval} 分自动转动</strong>
           <small>{spins > 0 ? `还有 ${spins} 次待转` : `距下次还差 ${remaining} 分`}</small>
         </div>
+      </div>
+      <div className="wheel-meter" aria-hidden="true">
+        <i style={{ transform: `scaleX(${spins > 0 || spinning ? 1 : 1 - remaining / spinInterval})` }} />
       </div>
     </section>
   );
