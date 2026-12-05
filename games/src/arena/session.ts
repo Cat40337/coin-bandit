@@ -26,6 +26,7 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
   const storageKey = solo ? "coin-bandit.solo-wheel.v1" : "coin-bandit.rain.v1";
   const history = solo && !online ? new PlayHistory(() => localStorage) : null;
   let historyNotice = "";
+  let restarting = false, restartError = "";
   let matchSaveFailed = false;
   function fresh(loadout?: CardKind[]) {
     return ArenaBoard.prepare(arena.create(loadout));
@@ -155,6 +156,7 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
   }
   function receive(frame: Frame) {
     const changed = gameShown !== frame.gameId;
+    renderNeeded ||= changed || match.phase !== frame.match.phase;
     gameShown = frame.gameId;
     if (changed) { wantedAim = undefined; clearTimeout(aimTimer); }
     match = frame.match;
@@ -166,8 +168,7 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
     if (frame.message) { message = frame.message; eventEnds = performance.now()+1800; }
     else if (message === "连接中，正在恢复原局…") message="";
     if (match.sound && audio) for (const cue of frame.sounds) coins?.play(audio,cue.kind,cue.strength,cue.pan);
-    renderNeeded = true;
-    notify();
+    if (changed || frame.tick === 0 || frame.message) notify();
   }
   let gameShown = online?.frame.gameId;
   function watch() {
@@ -241,10 +242,12 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
     notify();
   }
 
-  function draw(minis: boolean, alpha = 1) {
+  function draw(minis: boolean, alpha = 1, now = performance.now()) {
     if (!ready || !screens) return;
-    ArenaBumpers.draw(screens.targets, current(), alpha, online?.frame.racks);
-    ArenaTray.draw(screens.tray, current(), { alpha });
+    const display = online?.playback.sample(now);
+    const team = display?.team ?? current();
+    ArenaBumpers.draw(screens.targets, team, alpha, display?.racks ?? online?.frame.racks, current().players[0].aim);
+    ArenaTray.draw(screens.tray, team, { alpha });
     if (minis)
       screens.minis.forEach((canvas, index) =>
         ArenaTray.draw(canvas, match.teams[index + 1], { mini: true }),
@@ -254,6 +257,7 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
     if (solo && (value === "hand" || value === "album")) return;
     spaceDrop.release();
     panel = value;
+    restartError = "";
     online?.sleep();
     quietCoins();
     loop.pause();
@@ -261,17 +265,44 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
     notify();
   }
   function dismiss() {
-    if (panel === "result") return;
+    if (panel === "result" || restarting) return;
     panel = "";
     watch();
     loop.pause();
     renderNeeded = true;
     notify();
   }
-  function restart() {
+  async function restart(fromBeginning = false) {
     if (online) {
+      if (restarting) return;
+      restarting = true;
+      restartError = "";
       clearTimeout(aimTimer); wantedAim = undefined;
-      void command("restart").then(ok => { if (ok) dismiss(); });
+      notify();
+      try {
+        const receipt = await online.send(fromBeginning ? "freshStart" : "restart");
+        if (!receipt.accepted) throw Error();
+        const next = receipt.frame ?? await online.refresh();
+        online.frame = next;
+        receive(next);
+        panel = "";
+        view = 0;
+        loop.reset();
+        renderNeeded = true;
+        say(fromBeginning ? "已从头开始" : "已重新开局");
+        watch();
+      } catch (error) {
+        restartError = "未能确认重开，请检查连接后重试。";
+        if ((error as { status?: number }).status === 409) {
+          try {
+            receive(await online.refresh());
+            restartError = "对局已在其他页面切换。已载入当前局。";
+          } catch { /* Keep the retry action available. */ }
+        }
+      } finally {
+        restarting = false;
+        notify();
+      }
       return;
     }
     quietCoins();
@@ -431,12 +462,15 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
     }
     if (!online && visible && solo) advanceWheel(now);
     if (visible && match.phase === "finished") openPanel("result");
-    if (renderNeeded || (!online && active)) {
+    if (renderNeeded || (active && (!online || online.connected))) {
       const minis = renderNeeded || now - lastMini > 65;
-      draw(minis, alpha);
+      draw(minis, alpha, now);
       if (minis) lastMini = now;
       renderNeeded = false;
-    } else if (!online && aiming) ArenaBumpers.draw(screens.targets, current());
+    } else if (aiming) {
+      const display = online?.playback.sample(now);
+      ArenaBumpers.draw(screens.targets, current(), 1, display?.racks, current().players[0].aim);
+    }
     if (now - lastUI > 85) {
       if (eventEnds && now > eventEnds) {
         message = "";
@@ -562,7 +596,7 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
         match, view, panel, ready: ready && (!online || online.connected), message, autoDrop, wheelAngle,
         tickets: online?.frame.tickets ?? 0,
         spinning: !!spinEnds, pressed: performance.now() < pressedUntil,
-        historyNotice, historyStorageFailed: solo && !online && (matchSaveFailed || history.storageFailed),
+        restarting, restartError, historyNotice, historyStorageFailed: solo && !online && (matchSaveFailed || history.storageFailed),
       };
     },
     choose,

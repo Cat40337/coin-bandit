@@ -26,10 +26,22 @@ export function Drawer({ session }: { session: Session }) {
     rules: "机台玩法",
     result: "对局结束",
   };
-  const restart = () => {
-    session.restart();
-    document.getElementById("drop")?.focus();
+  const restart = async (fresh = false) => {
+    await session.restart(fresh);
+    if (!session.state.panel) document.getElementById("drop")?.focus();
   };
+  const rulesCopy = panel === "rules" && (session.online ? onlineSoloRules : solo ? soloRules : rules).map(line => (
+    <p className="dialog-copy" key={line}>{line}</p>
+  ));
+  const fromBeginning = session.online && (panel === "rules" || panel === "result") && (
+    <>
+      <button className="secondary" disabled={session.state.restarting} onClick={() => restart(true)}>
+        从头开始（100 枚币，奖票归零）
+      </button>
+      {session.state.restarting && <p className="dialog-copy" role="status">正在归档旧局并开新局…</p>}
+      {session.state.restartError && <p className="dialog-copy" role="alert">{session.state.restartError}</p>}
+    </>
+  );
   return (
     <dialog
       id="drawer"
@@ -116,19 +128,17 @@ export function Drawer({ session }: { session: Session }) {
           ))}
         {panel === "rules" && (
           <>
-            {(session.online ? onlineSoloRules : solo ? soloRules : rules).map((line) => (
-              <p className="dialog-copy" key={line}>
-                {line}
-              </p>
-            ))}
+            {!session.online && rulesCopy}
             <button className="primary" onClick={session.dismiss}>
               {match.phase === "ready" ? "返回机台" : "继续对局"}
             </button>
-            {match.phase === "playing" && (
-              <button className="secondary" onClick={restart}>
+            {(session.online || match.phase === "playing") && (
+              <button className="secondary" disabled={session.state.restarting} onClick={() => restart()}>
                 重新开局
               </button>
             )}
+            {fromBeginning}
+            {session.online && rulesCopy}
             {solo && (
               <>
                 <button className="secondary" onClick={session.exportHistory}>{session.online ? "导出服务端对局与碰钉记录" : "导出本机对局记录"}</button>
@@ -155,9 +165,10 @@ export function Drawer({ session }: { session: Session }) {
                   <b>{t.score} 分</b>
                 </div>
               ))}
-            <button className="primary" onClick={restart}>
+            <button className="primary" disabled={session.state.restarting} onClick={() => restart()}>
               再来一局
             </button>
+            {fromBeginning}
           </>
         )}
       </div>

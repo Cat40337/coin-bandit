@@ -7,6 +7,8 @@ import { Store } from "../../server/solo/store.mts";
 import { Machine, newGame } from "../../server/solo/machine.mts";
 import board from "../src/arena/board";
 import type { PinImpact } from "../src/arena/pin-contacts";
+import { DisplayStream } from "../../server/solo/display.mts";
+import { BoardPlayback, DisplayReader } from "../src/solo/playback";
 
 test("server resumes the same wallet, queued award and in-flight coin, including after a command retry", () => {
   const dir = mkdtempSync(join(tmpdir(), "coin-solo-test-"));
@@ -69,4 +71,62 @@ test("authority credits tickets exactly once for an exit and never refunds that 
   assert.equal(m.state.tickets, 3);
   assert.equal(team.players[0].wallet, 99);
   assert.equal(m.rows.filter((r) => r.kind === "payout").length, 1);
+});
+
+test("a fresh start at zero archives the old wallet and tickets exactly once", () => {
+  const store = new Store(":memory:");
+  try {
+    const old = store.create("guest", 0, 37);
+    old.state.auto = true;
+    const cmd = { id: "fresh-start-1", gameId: old.state.gameId, action: "freshStart" as const };
+    const next = store.command("guest", old, cmd).machine;
+    assert.equal(next.state.match.teams[0].players[0].wallet, 100);
+    assert.equal(next.state.tickets, 0);
+    assert.equal(next.state.auto, false);
+    assert.equal(store.command("guest", next, cmd).machine.state.gameId, next.state.gameId);
+    assert.equal(store.load("guest").state.gameId, next.state.gameId);
+    const archived = store.db.prepare("SELECT state FROM games WHERE active=0").all();
+    assert.equal(archived.length, 1);
+    assert.equal(JSON.parse(String(archived[0].state)).tickets, 37);
+    assert(next.drop());
+  } finally { store.db.close(); }
+});
+
+test("display deltas preserve piece identity across removal, new tabs and reconnects", () => {
+  const m = new Machine(newGame()), stream = new DisplayStream(), first = new DisplayReader(), second = new DisplayReader();
+  const read = (reader: DisplayReader, full = false) => reader.read(structuredClone(stream.packet(m.frame(), full))).match.teams[0].pieces;
+  const initial = read(first);
+  assert.equal(stream.packet(m.frame()).changed.length, 0);
+  const team = m.state.match.teams[0];
+  team.pieces.shift();
+  team.pieces[1].x += 3;
+  const joined = read(second, true);
+  const next = read(first);
+  assert.deepEqual(joined, next);
+  assert.equal(initial[1], next[0]);
+  assert.notEqual(initial[2], next[1]);
+  assert.equal(next[1].viewId, initial[2].viewId);
+  assert.deepEqual(read(second), next);
+});
+
+test("playback draws intermediate positions through the server impact and snaps after stalls or game changes", () => {
+  const m = new Machine(newGame()), playback = new BoardPlayback();
+  m.drop();
+  const a = structuredClone(m.frame()), b = structuredClone(a);
+  a.tick = 10; b.tick = 14;
+  const left = a.match.teams[0].flights[0], right = b.match.teams[0].flights[0];
+  left.x = right.x = 20;
+  b.turns = [{ coinId: left.coinId, tick: 12, x: 30, y: left.y }];
+  playback.push(a, 0);
+  playback.push(b, 66);
+  const positions = [70, 90, 110, 130, 150, 180, 260].map(t => playback.sample(t).team.flights[0].x);
+  assert(Math.max(...positions) > 27);
+  assert.equal(positions.at(-1), 20);
+  assert.equal(left.x, 20);
+  b.tick = 80; right.x = 210;
+  playback.push(b, 2000);
+  assert.equal(playback.sample(2000).team.flights[0].x, 210);
+  const fresh = new Machine(newGame()).frame();
+  playback.push(fresh, 2010);
+  assert.equal(playback.sample(2010).team.flights.length, 0);
 });

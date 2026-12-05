@@ -5,14 +5,16 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { createGzip, constants } from "node:zlib";
 import { Store } from "./store.mts";
+import { DisplayStream } from "./display.mts";
 import type { Machine } from "./machine.mts";
 import type { Command } from "../../games/src/solo/protocol.ts";
+import type { PinImpact } from "../../games/src/arena/pin-contacts.ts";
 
 const dir = process.env.COIN_SOLO_DATA ?? fileURLToPath(new URL("../../data/solo/live/", import.meta.url));
 mkdirSync(dir, { recursive: true });
 const store = new Store(join(dir, "matches.sqlite"));
-type Client = { send: (data: string) => void; close: () => void };
-type Room = { machine: Machine; clients: Set<Client>; last: number; idle: number };
+type Client = { display: boolean; send: (data: string) => void; close: () => void };
+type Room = { machine: Machine; display: DisplayStream; clients: Set<Client>; last: number; idle: number };
 const rooms = new Map<string, Room>();
 function fail(status: number, message: string): never {
   throw Object.assign(Error(message), { status });
@@ -21,7 +23,7 @@ function roomFor(player: string, create = false) {
   let room = rooms.get(player);
   if (!room) {
     const machine = store.load(player) ?? (create ? store.create(player) : fail(401, "找不到原机台身份"));
-    room = { machine, clients: new Set(), last: performance.now(), idle: performance.now() };
+    room = { machine, display: new DisplayStream(), clients: new Set(), last: performance.now(), idle: performance.now() };
     rooms.set(player, room);
   }
   room.idle = performance.now();
@@ -29,8 +31,16 @@ function roomFor(player: string, create = false) {
 }
 function broadcast(room: Room) {
   if (room.clients.size) {
-    const packet = "data: " + JSON.stringify(room.machine.frame()) + "\n\n";
-    for (const client of room.clients) client.send(packet);
+    const frame = room.machine.frame();
+    frame.turns = room.machine.rows.filter(row => row.kind === "pin").map(row => {
+      const { coinId, fraction, x, y } = row.value as PinImpact;
+      return { coinId, tick: row.tick - 1 + fraction, x, y };
+    });
+    let snapshot: string, delta: string;
+    for (const client of room.clients) {
+      if (client.display) client.send(delta ??= "data: " + JSON.stringify(room.display.packet(frame)) + "\n\n");
+      else client.send(snapshot ??= "data: " + JSON.stringify(frame) + "\n\n");
+    }
   }
   room.machine.sounds.length = 0;
   room.machine.message = "";
@@ -52,8 +62,8 @@ setInterval(() => {
     try {
       for (let i = 0; i < n; i++) room.machine.step();
       store.transaction(() => store.save(room.machine));
-      room.machine.rows.length = 0;
       broadcast(room);
+      room.machine.rows.length = 0;
     } catch (e) {
       console.error(e);
       recover(player, room);
@@ -99,6 +109,7 @@ const server = createServer(async (req, res) => {
       if (zip) zip.pipe(res);
       const sink = zip ?? res;
       const client: Client = {
+        display: url.searchParams.get("view") === "2",
         send: (s) => {
           if (res.writableLength > 512000 || sink.writableLength > 512000) client.close();
           else sink.write(s);
@@ -106,8 +117,10 @@ const server = createServer(async (req, res) => {
         close: () => res.destroy(),
       };
       if (!room.clients.size) room.last = performance.now();
+      if (client.display && ![...room.clients].some(c => c.display)) room.display = new DisplayStream();
       room.clients.add(client);
-      client.send("retry: 800\ndata: " + JSON.stringify(room.machine.frame()) + "\n\n");
+      const initial = room.machine.frame();
+      client.send("retry: 800\ndata: " + JSON.stringify(client.display ? room.display.packet(initial, true) : initial) + "\n\n");
       res.once("close", () => {
         room.clients.delete(client);
         zip?.destroy();
@@ -184,7 +197,7 @@ const server = createServer(async (req, res) => {
       !cmd ||
       !/^[a-zA-Z0-9-]{8,80}$/.test(cmd.id ?? "") ||
       typeof cmd.gameId !== "string" ||
-      !["drop", "aim", "autoOn", "autoOff", "restart"].includes(cmd.action) ||
+      !["drop", "aim", "autoOn", "autoOff", "restart", "freshStart"].includes(cmd.action) ||
       Object.keys(cmd).some((k) => !["id", "gameId", "action", "aim"].includes(k)) ||
       (cmd.action === "aim" && cmd.aim === undefined) ||
       (cmd.aim !== undefined && (!Number.isFinite(cmd.aim) || cmd.aim < 0 || cmd.aim > 100))
@@ -196,7 +209,9 @@ const server = createServer(async (req, res) => {
       const result = store.command(player, live.machine, cmd);
       live.machine = result.machine;
       broadcast(live);
-      return reply(res, 200, { accepted: result.accepted, gameId: live.machine.state.gameId });
+      const reset = cmd.action === "restart" || cmd.action === "freshStart";
+      return reply(res, 200, { accepted: result.accepted, gameId: live.machine.state.gameId,
+        frame: reset ? live.machine.frame() : undefined });
     } catch (e) {
       if (!(e as { status?: number }).status) recover(player, live);
       throw e;

@@ -1,4 +1,5 @@
-import type { Action, Command, Frame } from "./protocol";
+import type { Action, Command, DisplayPacket, Frame } from "./protocol";
+import { BoardPlayback, DisplayReader } from "./playback";
 
 async function request<T>(path: string, body: unknown): Promise<T> {
   const response = await fetch("/api/solo/" + path, {
@@ -12,6 +13,7 @@ async function request<T>(path: string, body: unknown): Promise<T> {
   return response.json();
 }
 export class Online {
+  readonly playback = new BoardPlayback();
   private stream: EventSource;
   private queue = Promise.resolve();
   private sequence = 0;
@@ -24,12 +26,24 @@ export class Online {
     const open = async () => new Online(await request<Frame>("open", {}));
     return navigator.locks ? navigator.locks.request("coin-bandit.solo.identity", open) : open();
   }
+  async refresh() {
+    this.frame = await request<Frame>("open", {});
+    return this.frame;
+  }
   watch(update: (frame: Frame) => void, status: () => void) {
     this.sleep();
-    const stream = (this.stream = new EventSource("/api/solo/stream"));
+    const stream = (this.stream = new EventSource("/api/solo/stream?view=2"));
+    let reader = new DisplayReader();
+    stream.onopen = () => {
+      if (this.stream !== stream) return;
+      reader = new DisplayReader();
+      this.playback.clear();
+    };
     stream.onmessage = (e) => {
       if (this.stream !== stream) return;
-      const f: Frame = JSON.parse(e.data);
+      const packet: DisplayPacket | Frame = JSON.parse(e.data);
+      const f = "order" in packet ? reader.read(packet) : packet;
+      this.playback.push(f, performance.now());
       this.connected = true;
       this.frame = f;
       update(f);
@@ -45,15 +59,17 @@ export class Online {
     this.stream?.close();
     this.stream = undefined;
     this.connected = false;
+    this.playback.clear();
   }
   send(action: Action, aim?: number) {
     const cmd: Command = { id: this.client + "-" + ++this.sequence, gameId: this.frame.gameId, action, aim };
+    type Receipt = { accepted: boolean; gameId: string; frame?: Frame };
     const post = async () => {
       try {
-        return await request<{ accepted: boolean }>("command", cmd);
+        return await request<Receipt>("command", cmd);
       } catch (e) {
         if ((e as { status?: number }).status) throw e;
-        return request<{ accepted: boolean }>("command", cmd);
+        return request<Receipt>("command", cmd);
       }
     };
     const result = this.queue.then(post);

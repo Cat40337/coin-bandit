@@ -4,6 +4,8 @@ export type CardKind = "heavy" | "split" | "gate";
 export interface Point {
   x: number;
   y: number;
+  /** Present only on objects projected into a network display frame. */
+  viewId?: number;
 }
 export interface Layer extends Point {
   tone?: number;

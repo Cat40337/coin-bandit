@@ -53,10 +53,12 @@ export class Store {
       let next = m,
         accepted = true;
       m.log("command", cmd);
-      if (cmd.action === "restart") {
+      if (cmd.action === "restart" || cmd.action === "freshStart") {
         this.save(m);
         this.db.prepare("UPDATE games SET active=0 WHERE id=?").run(cmd.gameId);
-        next = this.create(player, m.state.match.teams[0].players[0].wallet, m.state.tickets);
+        next = cmd.action === "freshStart"
+          ? this.create(player)
+          : this.create(player, m.state.match.teams[0].players[0].wallet, m.state.tickets);
       } else {
         accepted = m.command(cmd);
         this.save(m);

@@ -281,7 +281,7 @@ export default (() => {
     g.restore();
   }
 
-  function draw(canvas: HTMLCanvasElement, team: Team, alpha = 1, racks?: typeof poses) {
+  function draw(canvas: HTMLCanvasElement, team: Team, alpha = 1, racks?: typeof poses, aim?: number) {
     const board = ArenaBoard;
     if (!canvas || !team || !board) return;
     const layer = backing(canvas, board);
@@ -314,7 +314,7 @@ export default (() => {
         g.drawImage(layer.plate, 0, top, layer.w, layer.h - top, 0, top, layer.w, layer.h - top);
         g.setTransform(layer.w / width, 0, 0, layer.h / height, 0, 0);
       }
-      const x = board.spoutX(team.players[0].aim);
+      const x = board.spoutX(aim ?? team.players[0].aim);
       if (art.hardware) g.drawImage(art.hardware, 0, 151, 146, 107, x - 27, -1, 54, 38);
       else {
         g.fillStyle = "#c59050";
