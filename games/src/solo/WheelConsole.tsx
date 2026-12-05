@@ -2,10 +2,6 @@ import { useEffect, useRef, type CSSProperties } from "react";
 import type { Session } from "../arena/session";
 import { availableSpins, spinInterval, wheelPrizes } from "../core/wheel";
 
-function Wing({ right = false }: { right?: boolean }) {
-  return <div className={right ? "wheel-wing right" : "wheel-wing"} aria-hidden="true"><i /></div>;
-}
-
 function TunnelLights({ spinning }: { spinning: boolean }) {
   const sweep = useRef<HTMLSpanElement>(null);
   useEffect(() => {
@@ -30,7 +26,7 @@ function TunnelLights({ spinning }: { spinning: boolean }) {
   return <div className="tunnel-lights" aria-hidden="true"><span ref={sweep} className="tunnel-sweep" /></div>;
 }
 
-export function WheelConsole({ session, skin }: { session: Session; skin?: string }) {
+export function WheelConsole({ session }: { session: Session }) {
   const { match, spinning, wheelAngle, panel } = session.state;
   const consoleRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -63,9 +59,8 @@ export function WheelConsole({ session, skin }: { session: Session; skin?: strin
       data-paying={team.rainRemaining > 0 || team.chute.length > 0}
       data-covered={!!panel}
     >
-      {skin === "pearl" && <TunnelLights spinning={spinning} />}
+      <TunnelLights spinning={spinning} />
       <div className="wheel-stage">
-        <Wing />
         <div className="wheel-rim" role="img" aria-label={`六个奖格，分别为 ${wheelPrizes.join("、")} 枚金币`}>
           <div className="wheel-disc" data-winner={winner >= 0} style={{
             transform: `rotate(${wheelAngle}deg)`,
@@ -82,9 +77,8 @@ export function WheelConsole({ session, skin }: { session: Session; skin?: strin
             })}
           </div>
           <div className="wheel-lamps" aria-hidden="true" />
-          <div className="wheel-hub"><img src="assets/photo/coin.webp" alt="" /></div>
+          <div className="wheel-hub" aria-hidden="true" />
         </div>
-        <Wing right />
       </div>
       <div className="wheel-controls">
         <div>

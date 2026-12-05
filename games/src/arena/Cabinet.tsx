@@ -11,7 +11,7 @@ import { ScoreMeter } from "../solo/ScoreMeter";
 
 export function Cabinet({ wheel: Wheel, coinAudio, online, skin }: {
   online?: Online;
-  wheel?: ComponentType<{ session: Session; skin?: string }>;
+  wheel?: ComponentType<{ session: Session }>;
   coinAudio?: () => CoinAudio;
   skin?: { id: string; marquee?: string; plate?: string; switcher: ReactNode };
 }) {
@@ -78,7 +78,7 @@ export function Cabinet({ wheel: Wheel, coinAudio, online, skin }: {
             </svg>
           </button>
         </header>
-        {Wheel ? <Wheel session={session} skin={skin?.id} /> : <section className="monitors flange" aria-label="对手实时机台">
+        {Wheel ? <Wheel session={session} /> : <section className="monitors flange" aria-label="对手实时机台">
           {[2, 1].map((i) => {
             const rival = match.teams[i],
               status = ArenaBoard.towerStatus(rival).front;
