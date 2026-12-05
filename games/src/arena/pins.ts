@@ -36,6 +36,21 @@ export default (() => {
       hardware: HTMLImageElement;
     }
   >();
+  const plates = new WeakMap<HTMLCanvasElement, HTMLImageElement>();
+  const plateImages = new Map<string, HTMLImageElement>();
+  function setPlate(canvas: HTMLCanvasElement, source?: string) {
+    if (!source) {
+      plates.delete(canvas);
+      return;
+    }
+    let image = plateImages.get(source);
+    if (!image) {
+      image = new Image();
+      image.src = source;
+      plateImages.set(source, image);
+    }
+    plates.set(canvas, image);
+  }
   const sizes = new WeakMap<Element, DOMRectReadOnly>();
   const poses = ArenaBoard.pinRows.map(() => ({ x: 0, vx: 0 }));
   const observer =
@@ -98,8 +113,8 @@ export default (() => {
     }
   }
 
-  function paintPlate(g: CanvasRenderingContext2D, board: typeof ArenaBoard) {
-    if (art.board) g.drawImage(art.board, 0, 0, width, height);
+  function paintPlate(g: CanvasRenderingContext2D, board: typeof ArenaBoard, image: HTMLImageElement) {
+    if (image) g.drawImage(image, 0, 0, width, height);
     else {
       g.fillStyle = "#291d2d";
       g.fillRect(0, 0, width, height);
@@ -164,7 +179,9 @@ export default (() => {
     const w = Math.max(1, Math.round(box.width * scale)),
       h = Math.max(1, Math.round(box.height * scale));
     let entry = cache.get(canvas);
-    if (entry?.w === w && entry.h === h && entry.board === art.board && entry.hardware === art.hardware)
+    const override = plates.get(canvas);
+    const image = override?.naturalWidth ? override : art.board;
+    if (entry?.w === w && entry.h === h && entry.board === image && entry.hardware === art.hardware)
       return entry;
     canvas.width = w;
     canvas.height = h;
@@ -173,12 +190,12 @@ export default (() => {
     plate.height = h;
     const pg = plate.getContext("2d");
     pg.setTransform(w / width, 0, 0, h / height, 0, 0);
-    paintPlate(pg, board);
+    paintPlate(pg, board, image);
     // The two stagger patterns repeat. Only these two narrow sprites move.
     const strips = board.pinRows
       .slice(0, 2)
       .map((row: (typeof ArenaBoard.pinRows)[number]) => pinStrip(row, w, h));
-    entry = { plate, strips, w, h, board: art.board, hardware: art.hardware };
+    entry = { plate, strips, w, h, board: image, hardware: art.hardware };
     cache.set(canvas, entry);
     return entry;
   }
@@ -329,5 +346,5 @@ export default (() => {
     observer?.unobserve(canvas);
     sizes.delete(canvas);
   }
-  return { draw, ready, detach, aimRail };
+  return { draw, ready, detach, aimRail, setPlate };
 })();

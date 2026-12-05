@@ -1,7 +1,5 @@
 import { createRoot } from "react-dom/client";
-import { Cabinet } from "../arena/Cabinet";
-import { createCoinAudio } from "./coin-audio";
-import { WheelConsole } from "./WheelConsole";
+import { SoloCabinet } from "./SoloCabinet";
 import { Online } from "./online";
 
 const root = createRoot(document.getElementById("root"));
@@ -33,7 +31,7 @@ async function open() {
   }
   try {
     const online = practice ? undefined : await Online.open();
-    root.render(<Cabinet wheel={WheelConsole} coinAudio={createCoinAudio} online={online} />);
+    root.render(<SoloCabinet online={online} />);
   } catch {
     root.render(
       <main className="cabinet">

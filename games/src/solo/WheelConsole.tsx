@@ -6,7 +6,31 @@ function Wing({ right = false }: { right?: boolean }) {
   return <div className={right ? "wheel-wing right" : "wheel-wing"} aria-hidden="true"><i /></div>;
 }
 
-export function WheelConsole({ session }: { session: Session }) {
+function TunnelLights({ spinning }: { spinning: boolean }) {
+  const sweep = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const animation = sweep.current.getAnimations()[0];
+    if (!animation) return;
+    const target = spinning ? 4 : 1;
+    const initial = animation.playbackRate;
+    if (initial === target) return;
+    // Change speed on the same timeline so the lit group never jumps to a different bulb.
+    const start = performance.now();
+    const ramp = spinning ? 300 : 600;
+    let request: number;
+    function adjust(now: number) {
+      const t = Math.min(1, (now - start) / ramp);
+      const eased = t * t * (3 - 2 * t);
+      animation.updatePlaybackRate(initial + (target - initial) * eased);
+      if (t < 1) request = requestAnimationFrame(adjust);
+    }
+    request = requestAnimationFrame(adjust);
+    return () => cancelAnimationFrame(request);
+  }, [spinning]);
+  return <div className="tunnel-lights" aria-hidden="true"><span ref={sweep} className="tunnel-sweep" /></div>;
+}
+
+export function WheelConsole({ session, skin }: { session: Session; skin?: string }) {
   const { match, spinning, wheelAngle, panel } = session.state;
   const consoleRef = useRef<HTMLElement>(null);
   useEffect(() => {
@@ -39,6 +63,7 @@ export function WheelConsole({ session }: { session: Session }) {
       data-paying={team.rainRemaining > 0 || team.chute.length > 0}
       data-covered={!!panel}
     >
+      {skin === "pearl" && <TunnelLights spinning={spinning} />}
       <div className="wheel-stage">
         <Wing />
         <div className="wheel-rim" role="img" aria-label={`六个奖格，分别为 ${wheelPrizes.join("、")} 枚金币`}>
@@ -51,8 +76,9 @@ export function WheelConsole({ session }: { session: Session }) {
               return <b key={value} aria-hidden="true" data-winning={!spinning && value === prize} style={{
                 left: `${50 + 32 * Math.sin(angle)}%`,
                 top: `${50 - 32 * Math.cos(angle)}%`,
-                transform: `translate(-50%, -50%) rotate(${index * 360 / wheelPrizes.length}deg)`,
-              }}>{value}</b>;
+                "--sector-angle": `${index * 360 / wheelPrizes.length}deg`,
+                "--label-angle": `${index >= 2 && index <= 4 ? 180 : 0}deg`,
+              } as CSSProperties}>{value}</b>;
             })}
           </div>
           <div className="wheel-lamps" aria-hidden="true" />

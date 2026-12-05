@@ -1,17 +1,19 @@
 import { towerAnnouncement, TowerMarquee } from "../platform/TowerMarquee";
-import { type ComponentType, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ComponentType, type ReactNode, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createSession, type Session } from "./session";
 import ArenaBoard from "./board";
+import ArenaBumpers from "./pins";
 import { Drawer } from "./Drawer";
 import type { CoinAudio } from "../solo/coin-audio";
 
 import type { Online } from "../solo/online";
 import { ScoreMeter } from "../solo/ScoreMeter";
 
-export function Cabinet({ wheel: Wheel, coinAudio, online }: {
+export function Cabinet({ wheel: Wheel, coinAudio, online, skin }: {
   online?: Online;
-  wheel?: ComponentType<{ session: Session }>;
+  wheel?: ComponentType<{ session: Session; skin?: string }>;
   coinAudio?: () => CoinAudio;
+  skin?: { id: string; marquee?: string; plate?: string; switcher: ReactNode };
 }) {
   const [session] = useState(() => createSession(!!Wheel, coinAudio?.(), online));
   const { arena, solo } = session;
@@ -27,16 +29,19 @@ export function Cabinet({ wheel: Wheel, coinAudio, online }: {
   const targets = useRef<HTMLCanvasElement>(null),
     tray = useRef<HTMLCanvasElement>(null);
   const minis = useRef<HTMLCanvasElement[]>([]);
+  useLayoutEffect(() => {
+    ArenaBumpers.setPlate(targets.current, skin?.plate);
+  }, [skin?.plate]);
   useLayoutEffect(
     () => session.mount({ targets: targets.current, tray: tray.current, minis: minis.current }),
     [session],
   );
   return (
     <>
-      <main className="cabinet" aria-label={solo ? "浣熊推币机，单人转盘" : "浣熊推币机，三队双人赛"}>
+      <main className="cabinet" data-skin={skin?.id} aria-label={solo ? "浣熊推币机，单人转盘" : "浣熊推币机，三队双人赛"}>
         <header className="crown">
           <h1>
-            <img src="assets/arena/marquee.webp" alt="浣熊推币机" />
+            <img src={skin?.marquee ?? "assets/arena/marquee.webp"} alt="浣熊推币机" />
           </h1>
           <button
             className="clock"
@@ -57,6 +62,7 @@ export function Cabinet({ wheel: Wheel, coinAudio, online }: {
               </>
             )}
           </button>
+          {skin?.switcher}
           <button
             className="sound"
             id="sound"
@@ -72,7 +78,7 @@ export function Cabinet({ wheel: Wheel, coinAudio, online }: {
             </svg>
           </button>
         </header>
-        {Wheel ? <Wheel session={session} /> : <section className="monitors flange" aria-label="对手实时机台">
+        {Wheel ? <Wheel session={session} skin={skin?.id} /> : <section className="monitors flange" aria-label="对手实时机台">
           {[2, 1].map((i) => {
             const rival = match.teams[i],
               status = ArenaBoard.towerStatus(rival).front;
