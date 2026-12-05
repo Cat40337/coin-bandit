@@ -36,7 +36,7 @@ export function Drawer({ session }: { session: Session }) {
   const fromBeginning = session.online && (panel === "rules" || panel === "result") && (
     <>
       <button className="secondary" disabled={session.state.restarting} onClick={() => restart(true)}>
-        从头开始（100 枚币，奖票归零）
+        从头开始（100 枚币，彩票归零）
       </button>
       {session.state.restarting && <p className="dialog-copy" role="status">正在归档旧局并开新局…</p>}
       {session.state.restartError && <p className="dialog-copy" role="alert">{session.state.restartError}</p>}

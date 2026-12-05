@@ -150,12 +150,15 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
   }
   let aimTimer: ReturnType<typeof setTimeout>, wantedAim: number | undefined;
   let mounted = false, muted = false;
+  let lastTicketTotal: number | undefined;
   if (online) {
     try { muted = localStorage.getItem("coin-bandit.solo.mute") === "1"; } catch {}
     match.sound = !muted;
   }
   function receive(frame: Frame) {
     const changed = gameShown !== frame.gameId;
+    const earned = !changed && lastTicketTotal !== undefined ? frame.tickets - lastTicketTotal : 0;
+    lastTicketTotal = frame.tickets;
     renderNeeded ||= changed || match.phase !== frame.match.phase;
     gameShown = frame.gameId;
     if (changed) { wantedAim = undefined; clearTimeout(aimTimer); }
@@ -165,15 +168,23 @@ export function createSession(solo = false, coins?: CoinAudio, online?: Online) 
     wheelAngle = frame.angle;
     spinEnds = frame.spinning ? 1 : 0;
     if (wantedAim !== undefined && !autoDrop) local().aim = wantedAim;
-    if (frame.message) { message = frame.message; eventEnds = performance.now()+1800; }
+    if (frame.message || earned > 0) {
+      message = [frame.message, earned > 0 ? `彩票 +${earned} 张` : ""].filter(Boolean).join(" · ");
+      eventEnds = performance.now() + 1800;
+    }
     else if (message === "连接中，正在恢复原局…") message="";
     if (match.sound && audio) for (const cue of frame.sounds) coins?.play(audio,cue.kind,cue.strength,cue.pan);
-    if (changed || frame.tick === 0 || frame.message) notify();
+    if (changed || frame.tick === 0 || frame.message || earned > 0) notify();
   }
   let gameShown = online?.frame.gameId;
   function watch() {
-    if (online && mounted && !panel && !document.hidden)
-      online.watch(receive, () => { message = "连接中，正在恢复原局…"; eventEnds=0; notify(); });
+    if (online && mounted && !panel && !document.hidden) {
+      lastTicketTotal = undefined;
+      online.watch(receive, () => {
+        lastTicketTotal = undefined;
+        message = "连接中，正在恢复原局…"; eventEnds=0; notify();
+      });
+    }
   }
   async function command(action: Action, aim?: number) {
     try {

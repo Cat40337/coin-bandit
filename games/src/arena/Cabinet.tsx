@@ -6,6 +6,7 @@ import { Drawer } from "./Drawer";
 import type { CoinAudio } from "../solo/coin-audio";
 
 import type { Online } from "../solo/online";
+import { ScoreMeter } from "../solo/ScoreMeter";
 
 export function Cabinet({ wheel: Wheel, coinAudio, online }: {
   online?: Online;
@@ -103,13 +104,26 @@ export function Cabinet({ wheel: Wheel, coinAudio, online }: {
             );
           })}
         </section>}
-        <div className="team-rail">
-          <div className="team-plate">
+        <div className={online ? "team-rail solo-totals" : "team-rail"}>
+          {solo ? <ScoreMeter score={team.score} /> : <div className="team-plate">
             <span id="team-name">
-              {solo ? "本局积分" : (view ? "观战 · " : "我方 · ") + team.name}
+              {(view ? "观战 · " : "我方 · ") + team.name}
             </span>
             <strong id="score">{team.score}</strong>
-          </div>
+          </div>}
+          {online && (
+            <div className="ticket-plate" role="status" aria-atomic="true">
+              <div className="ticket-paper">
+                <span className="ticket-stub" aria-hidden="true">
+                  <img src="assets/arena/ticket-stamp.png" alt="" />
+                </span>
+                <span className="ticket-print">
+                  <span>彩票</span>
+                  <span className="ticket-quantity"><strong id="tickets">{session.state.tickets}</strong> 张</span>
+                </span>
+              </div>
+            </div>
+          )}
           <button id="home" hidden={!view} onClick={() => session.choose(0)}>
             返回我方
           </button>
@@ -174,7 +188,6 @@ export function Cabinet({ wheel: Wheel, coinAudio, online }: {
               <img src="assets/photo/coin.webp" alt="余币" />
               <b id="wallet">{local.wallet}</b>
             </strong>
-            {online && <small>奖票 <b>{session.state.tickets}</b> 张</small>}
             <small id="cost">{view ? "观战中" : match.phase === "ready" ? "投币开局" : online && !local.wallet ? "余币用尽" : autoDrop && !local.wallet ? "等待回币" : "每次 1 枚"}</small>
           </div>
           <button

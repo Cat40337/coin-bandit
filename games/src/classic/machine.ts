@@ -1,3 +1,4 @@
+import { digitPaths, unlitDigitPath } from "../platform/seven-segment";
 import { bindPointerAim } from "../platform/pointer-aim";
 import { classicTable, deliveryCoins, deliveryMouth, validAssembly, advanceFalls } from "./table";
 import { castShadow } from "../platform/cabinet-light";
@@ -278,28 +279,6 @@ export function mountClassic(publish: (hud: ClassicHUD) => void) {
     $("aim-value").textContent = me.aim + "%";
     if (persist) scheduleSave();
   }
-  // Clockwise from the top, then the middle bar. The dark segments stay visible inside the lens.
-  const segments = [
-    "M2 1H12L10 3H4Z",
-    "M12.6 1.7V10.5L11.4 11.7L10.4 10.5V4Z",
-    "M11.4 12.4L12.6 13.6V22.4L10.4 20.2V13.6Z",
-    "M2 23H12L10 21H4Z",
-    "M1.4 13.6L2.6 12.4L3.6 13.6V20.2L1.4 22.4Z",
-    "M1.4 1.7L3.6 4V10.5L2.6 11.7L1.4 10.5Z",
-    "M2.9 12L4.1 10.9H9.9L11.1 12L9.9 13.1H4.1Z",
-  ];
-  const numerals = [
-    "abcdef",
-    "bc",
-    "abdeg",
-    "abcdg",
-    "bcfg",
-    "acdfg",
-    "acdefg",
-    "abc",
-    "abcdefg",
-    "abcdfg",
-  ].map((bars) => [...bars].map((bar) => segments["abcdefg".indexOf(bar)]).join(""));
   // The three channels follow the curved upper metalwork in the panorama's own coordinates.
   const lampChannels = {
     center:
@@ -352,14 +331,14 @@ export function mountClassic(publish: (hud: ClassicHUD) => void) {
       const group = document.createElementNS(sign.digits.namespaceURI, "g");
       group.setAttribute("transform", "translate(" + sign.bars.length * 16 + " 0)");
       const unlit = document.createElementNS(sign.digits.namespaceURI, "path");
-      unlit.setAttribute("d", segments.join(""));
+      unlit.setAttribute("d", unlitDigitPath);
       const lit = unlit.cloneNode(false) as SVGPathElement;
       lit.classList.add("lit");
       group.append(unlit, lit);
       sign.digits.append(group);
       sign.bars.push(lit);
     }
-    sign.bars.forEach((bar, i) => bar.setAttribute("d", numerals[Number(value[i])]));
+    sign.bars.forEach((bar, i) => bar.setAttribute("d", digitPaths[Number(value[i])]));
     sign.button.setAttribute(
       "aria-label",
       (index ? match.teams[index].name : "我方" + match.teams[0].name) + "，" + score + "分",
